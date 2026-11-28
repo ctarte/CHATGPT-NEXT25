@@ -1,7 +1,109 @@
 export type Possibility={
  id:string;title:string;world:"CAREER"|"BUSINESS"|"WHAT YOU KNOW"|"EXPERIENCE"|"UNEXPECTED";lane:"BUILD ON WHAT I KNOW"|"ONE STEP BEYOND"|"SURPRISE ME";
- desc:string;signals:string[];conditions:string[];entry:string;attractive:string;watch:string;experiment:string;
+ desc:string;activities:string;audience:string;incomeModel:string;signals:string[];conditions:string[];entry:string;attractive:string;watch:string;experiment:string;
 };
+const practicalDetails = [
+  [
+    "Review strategic plans, interview leaders and recommend decisions on specific problems.",
+    "Small companies, nonprofits and boards needing experienced judgment.",
+    "Monthly advisory retainers or fixed project fees."
+  ],
+  [
+    "Prepare lessons, teach classes and give learners practical feedback.",
+    "Trade associations, colleges, employers and adult learners.",
+    "Teaching contracts, course fees or salaried instruction."
+  ],
+  [
+    "Review records, analyze technical questions and prepare independent reports.",
+    "Law firms, insurers and organizations needing specialist review.",
+    "Hourly or fixed assignment fees; qualifications vary."
+  ],
+  [
+    "Combine part-time advisory work, teaching or project assignments into a planned week.",
+    "Employers, clients and institutions suited to each role.",
+    "A mix of wages, project fees and retainers."
+  ],
+  [
+    "Investigate competitors, emerging markets or complex decisions and deliver concise research reports.",
+    "Small businesses, investors and professional advisers needing specialized research.",
+    "Fixed research fees, recurring briefings or advisory retainers."
+  ],
+  [
+    "Develop practical lessons and lead small workshops or private training sessions.",
+    "Professional associations, employers and individuals seeking specialized skills.",
+    "Workshop fees, training contracts or course sales."
+  ],
+  [
+    "Diagnose one recurring client problem and deliver a focused recommendation or implementation plan.",
+    "Small businesses or professionals facing that specific problem.",
+    "Fixed diagnostic fees, project fees or limited retainers."
+  ],
+  [
+    "Evaluate existing businesses, review financial records and oversee selected improvements after acquisition.",
+    "Existing customers of the acquired business.",
+    "Operating profits, subject to financing, expenses and business risk."
+  ],
+  [
+    "Plan and host guided visits, workshops or immersive learning events.",
+    "Enthusiasts, private groups and organizations seeking specialist experiences.",
+    "Participant fees or private group bookings."
+  ],
+  [
+    "Document your process, create templates and teach others to apply it.",
+    "Professionals and organizations facing the problem your method solves.",
+    "Toolkit sales, training fees or implementation services."
+  ],
+  [
+    "Package original materials, negotiate usage terms and support authorized users.",
+    "Training companies, publishers or businesses needing reusable methods.",
+    "License fees or royalties, subject to ownership and demand."
+  ],
+  [
+    "Research a narrow subject and publish useful recurring reports or commentary.",
+    "Professionals and businesses needing timely specialist information.",
+    "Subscriptions, commissioned reports or sponsorships."
+  ],
+  [
+    "Meet participants, review their plans and share practical feedback during scheduled sessions.",
+    "Accelerators, schools, nonprofits and professional groups.",
+    "Possible stipends or consulting fees; some roles are voluntary."
+  ],
+  [
+    "Choose a subject, visit practitioners and take hands-on classes or field trips.",
+    "You are the learner; schools, guides and practitioners may be hosts.",
+    "Primarily a personal pursuit, not an assumed income source."
+  ],
+  [
+    "Spend a defined period learning in a new setting while completing a bounded project.",
+    "Host organizations or communities aligned with your interests.",
+    "Possible project fees or stipends; often self-funded."
+  ],
+  [
+    "Select discussion topics, invite participants and facilitate recurring conversations.",
+    "Curious adults, professionals or local interest groups.",
+    "Optional membership or event fees; may remain noncommercial."
+  ],
+  [
+    "Define a project, recruit independent specialists and coordinate delivery.",
+    "Organizations needing a specific event, publication or creative project.",
+    "Project management or production fees."
+  ],
+  [
+    "Take structured training, practice a new skill and seek feedback from practitioners.",
+    "Initially you are a learner; future employers or clients depend on the field.",
+    "No assumed initial income; later employment or service fees may be possible."
+  ],
+  [
+    "Organize stakeholders, design a pilot and coordinate a local initiative.",
+    "Community groups, nonprofits and civic organizations.",
+    "Possible project contracts or grant-funded roles; some work is voluntary."
+  ],
+  [
+    "Research a collection, prepare exhibits or guides and give educational talks.",
+    "Museums, libraries, collectors and interested audiences.",
+    "Possible speaking, guide or workshop fees; income is not guaranteed."
+  ]
+];
 export const possibilityUniverse:Possibility[]=[
 ["Fractional Strategic Adviser","CAREER","BUILD ON WHAT I KNOW","Bring senior judgment to a small number of organizations without taking on another full-time operating role.",["Independence","Income","Flexibility"],["Long hours","Office politics"],"Define one or two strategic problems you can solve and the organizations most likely to value your judgment.","Senior-level challenge and income with less operating responsibility.","Scope creep can recreate the workload you hoped to leave behind.","Write a one-page advisory offer and test it in three conversations."],
 ["Specialized Instructor","CAREER","BUILD ON WHAT I KNOW","Teach a subject you know deeply through an institution, association, company or private program.",["Teaching","Contribution","Learning"],["Management","Financial risk"],"Choose a subject and audience where your experience creates unusual credibility.","Teaching can preserve expertise, social connection and intellectual challenge.","Subject expertise and teaching skill are different; format and audience matter.","Deliver one guest session before pursuing a larger role."],
@@ -23,4 +125,4 @@ export const possibilityUniverse:Possibility[]=[
 ["Apprentice-to-Expert Reset","UNEXPECTED","SURPRISE ME","Deliberately become a beginner in a demanding craft, technical field or intellectual discipline, then see where mastery leads.",["Learning","Adventure","Creativity"],["Repetition","Management"],"Choose something compelling enough that you would enjoy being bad at it for a while.","Restores curiosity and opens networks and identities that past experience may never have exposed.","Time, humility and training requirements can be significant.","Take one serious introductory class and interview a practitioner."],
 ["Community Venture Builder","UNEXPECTED","ONE STEP BEYOND","Use business experience to help launch a civic, cultural or mission-driven project with a defined beginning and end.",["Contribution","Building something","Meaning"],["Office politics","Constant availability"],"Find a concrete local problem where your organizing or commercial skills could unlock action.","Combines usefulness, challenge and community without requiring a lifelong role.","Mission projects can accumulate politics and unpaid obligations.","Join one bounded planning sprint before accepting leadership."],
 ["Curator or Collector-to-Educator","UNEXPECTED","SURPRISE ME","Turn a serious collecting or subject interest into talks, exhibitions, guides, research or educational experiences.",["Learning","Teaching","Creativity"],["Management","High pressure"],"Identify an interest where you have accumulated unusual knowledge, objects or perspective.","Transforms a private interest into contribution and connection.","Monetization may be limited; authenticity matters more than forcing a business model.","Create one short public guide or small exhibit for a test audience."]
-].map((x,i)=>({id:`p-${String(i+1).padStart(3,"0")}-${String(x[0]).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"")}`,title:x[0],world:x[1],lane:x[2],desc:x[3],signals:x[4],conditions:x[5],entry:x[6],attractive:x[7],watch:x[8],experiment:x[9]} as Possibility));
+].map((x,i)=>({id:`p-${String(i+1).padStart(3,"0")}-${String(x[0]).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"")}`,title:x[0],world:x[1],lane:x[2],desc:x[3],activities:practicalDetails[i][0],audience:practicalDetails[i][1],incomeModel:practicalDetails[i][2],signals:x[4],conditions:x[5],entry:x[6],attractive:x[7],watch:x[8],experiment:x[9]} as Possibility));
