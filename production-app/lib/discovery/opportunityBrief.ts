@@ -15,11 +15,11 @@ export function buildOpportunityBrief(p:Possibility):OpportunityBrief{
  const capital=p.title.includes("Acquisition")?"Potentially significant; acquisition financing and diligence would need separate evaluation.":p.world==="EXPERIENCE"?"Usually driven more by time, travel and participation costs than business startup capital.":"Often testable with modest initial capital before building a larger structure.";
  const complexity=p.title.includes("Acquisition")?"HIGHER":p.world==="BUSINESS"?"MODERATE":"LOWER TO MODERATE";
  return {
-  title:p.title,world:p.world,lane:p.lane,overview:p.desc,
+  title:p.title,world:p.world,lane:p.lane,overview:[p.desc,p.activities&&`What you would do: ${p.activities}`,p.audience&&`Who might need this: ${p.audience}`].filter(Boolean).join("\n\n"),
   why:[p.attractive,p.lane==="SURPRISE ME"?"It intentionally expands the field beyond the most obvious extension of past experience.":"It can be explored without treating it as a predetermined answer."],
   entry:[p.entry,"Talk with people already doing adjacent versions of the work.","Test the smallest credible version before making a major commitment."],
-  buyers:buyerByWorld[p.world]||buyerByWorld.UNEXPECTED,
-  economics:capital+" Income potential should be researched for the specific market, geography, delivery model and time commitment rather than assumed from a generic title.",
+  buyers:p.audience?[p.audience]:buyerByWorld[p.world]||buyerByWorld.UNEXPECTED,
+  economics:(p.incomeModel?`Possible income model: ${p.incomeModel} `:"")+capital+" Income potential should be researched for the specific market, geography, delivery model and time commitment rather than assumed from a generic title.",
   complexity,
   skills:["Relevant subject-matter credibility","Ability to communicate a clear result or value proposition",p.world==="BUSINESS"?"Customer discovery and basic commercial discipline":"Ability to define boundaries and expectations"],
   risks:[p.watch,"Demand, compensation and competitive conditions may differ substantially by niche.","A possibility that sounds attractive conceptually may feel different when tested in real life."],
