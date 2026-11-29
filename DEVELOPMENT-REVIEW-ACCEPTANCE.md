@@ -45,6 +45,13 @@ Acceptance checks:
 ## Guardrails
 Use isolated test identities and Stripe test mode only when the environment is proven safe. The preview may share Production database configuration; do not create, edit, or delete real customer records or perform migrations. If safe end-to-end testing cannot be established, document the blocker and withhold the review-ready announcement.
 
+## Seven-section extended navigation follow-up — 2026-11-29
+- **Successful run:** [GitHub Actions run 46259357664](https://github.com/ctarte/CHATGPT-NEXT25/actions/runs/46259357664). Desktop **27/27 PASS**, mobile **27/27 PASS** against pinned READY Development preview `f9d0c54c0ad1b11196c464b9192c431fe8826ba5`.
+- **Additional interactions:** Section 05 journal link actually opens the Discovery Profile; “Return to my Discovery Journal” returns to the journal anchor. Section 06 rejected-opportunity reaction toggles on and off; a recommendation is identified by its title rather than its list index after field recalculation.
+- **First follow-up failure:** run 46259136227 revealed that a rejected opportunity shifts order, so a positional locator erroneously examined the next card. On mobile, the first anonymous starting response could be overwritten during asynchronous record hydration. Test `6b9753d836b5150dbd7ed72cae50c616a065ca3d` waits for initial hydration and tracks recommendations by title; passing rerun is evidence for the scoped journey tested, not proof every hydration or field-order edge case is resolved.
+- **No data mutation:** the anonymous test intercepts/blocks non-read browser requests. This does not verify authenticated save, persistence across reloads, purchasing, entitlement enforcement, advanced refinement entitlement accounting, or PDF/Blueprint delivery. Those remain explicitly **NOT VERIFIED**.
+- **Review disposition:** public and anonymous seven-section interaction checks PASSED; overall customer acceptance remains **OPEN** pending safely isolated stateful tests and final visual review.
+
 ## Seven-section anonymous interaction audit — 2026-11-29
 - **Successful workflow:** [GitHub Actions run 46258967804](https://github.com/ctarte/CHATGPT-NEXT25/actions/runs/46258967804); desktop **27/27 PASS**, mobile **27/27 PASS** against pinned READY preview commit `f9d0c54c0ad1b11196c464b9192c431fe8826ba5`.
 - **Test source:** `production-app/tests/preview-smoke.spec.cjs` at `f7e55b35a7566fb9e68045765f9945c14eefd1bf`. All non-GET/HEAD/OPTIONS browser requests are blocked and asserted absent in the extended anonymous walkthrough.
