@@ -208,6 +208,77 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
    expect(await page.locator('#'+section).count(),'Missing Discovery destination: '+section).toBe(1);
   }
   await expect(page.getByText('View all seven Discovery sections',{exact:false}).first()).toBeVisible();
+
+  // Section 01: secondary explanation opens and closes without losing state.
+  const guide=page.locator('#discovery-guide > details').first();
+  await guide.locator('summary').click();
+  await expect(guide).toHaveAttribute('open','');
+  await guide.locator('summary').click();
+  await expect(guide).not.toHaveAttribute('open','');
+  // Section 02: editable interpretation and reversible disclosure.
+  const profile=page.locator('details#discovery-profile');
+  await profile.locator('summary').click();
+  await expect(profile).toHaveAttribute('open','');
+  const profileEdit=profile.locator('details.discovery-optional-guide').first();
+  await profileEdit.locator('summary').click();
+  await profileEdit.locator('textarea').fill('I prefer independent analytical work.');
+  await profileEdit.locator('summary').click();
+  await profileEdit.locator('summary').click();
+  await expect(profileEdit.locator('textarea')).toHaveValue('I prefer independent analytical work.');
+  await profile.locator('summary').click();
+  await expect(profile).not.toHaveAttribute('open','');
+  // Section 03: the raw-material panel can be closed and reopened with its answers intact.
+  await page.getByRole('button',{name:/Put my raw material on the table/}).click();
+  const rawAnswer=page.locator('.knowledge-prompts textarea').first();
+  await rawAnswer.fill('I help people research unfamiliar markets.');
+  await page.getByRole('button',{name:/Close these questions/}).click();
+  await expect(page.locator('.knowledge-prompts textarea')).toHaveCount(0);
+  await page.getByRole('button',{name:/Put my raw material on the table/}).click();
+  await expect(page.locator('.knowledge-prompts textarea').first()).toHaveValue('I help people research unfamiliar markets.');
+  // Section 04: edits persist within the anonymous session, and portrait reactions reverse.
+  const mapEdit=page.locator('.portrait-inline-editor').first();
+  await mapEdit.locator('summary').click();
+  await mapEdit.locator('textarea').fill('Include a flexible schedule in my profile.');
+  await mapEdit.locator('summary').click();
+  await mapEdit.locator('summary').click();
+  await expect(mapEdit.locator('textarea')).toHaveValue('Include a flexible schedule in my profile.');
+  const mapReaction=page.getByRole('button',{name:'CLOSE, BUT NOT QUITE'});
+  await mapReaction.click();
+  await expect(mapReaction).toHaveAttribute('aria-pressed','true');
+  await mapReaction.click();
+  await expect(mapReaction).toHaveAttribute('aria-pressed','false');
+  // Section 05: journal links return to earlier findings and the continuation target exists.
+  const journal=page.locator('.journal-review-actions');
+  await expect(journal.locator('a[href="#discovery-profile"]')).toHaveCount(1);
+  await expect(journal.locator('a[href="#discovery-raw-material"]')).toHaveCount(1);
+  await expect(journal.locator('a[href="#discovery-map"]')).toHaveCount(1);
+  await expect(journal.locator('a[href="#discovery-field"]')).toHaveCount(1);
+  // Section 06: keep/reverse a recommendation and open/close its detailed brief.
+  const field=page.locator('details.field-opportunity-list');
+  await field.locator('summary').click();
+  await expect(field).toHaveAttribute('open','');
+  const card=field.locator('.field-columns section:first-child article').first();
+  const keep=card.getByRole('button',{name:'KEEP IN MY FIELD'});
+  await keep.click();
+  await expect(keep).toHaveAttribute('aria-pressed','true');
+  await keep.click();
+  await expect(keep).toHaveAttribute('aria-pressed','false');
+  await card.getByRole('button',{name:'EXPLORE DEEPER'}).click();
+  await expect(page.getByRole('dialog',{name:'Opportunity brief'})).toBeVisible();
+  await page.getByRole('dialog',{name:'Opportunity brief'}).getByRole('button',{name:/CLOSE/}).click();
+  await expect(page.getByRole('dialog',{name:'Opportunity brief'})).toHaveCount(0);
+  await field.locator('summary').click();
+  await expect(field).not.toHaveAttribute('open','');
+  // Section 07: a next-direction choice can be changed without redirecting or saving.
+  const next=page.locator('.next-lanes');
+  const explore=next.getByRole('button',{name:/I like some ideas and want to discover even more/});
+  await explore.click();
+  await expect(explore).toHaveClass(/active/);
+  const reconsider=next.getByRole('button',{name:/Some ideas interest me, but none feels quite right/});
+  await reconsider.click();
+  await expect(reconsider).toHaveClass(/active/);
+  await expect(explore).not.toHaveClass(/active/);
+  await testInfo.attach('seven-section-interactions.json',{body:JSON.stringify({sections:7,anonymous:true,writeAttempts:attemptedWrites},null,2),contentType:'application/json'});
   await testInfo.attach('anonymous-journey.txt',{body:JSON.stringify({firstTitle,attemptedWrites},null,2),contentType:'text/plain'});
   expect(attemptedWrites,'Anonymous journey must not mutate remote services').toEqual([]);
  });
