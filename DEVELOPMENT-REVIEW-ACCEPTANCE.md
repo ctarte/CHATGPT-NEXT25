@@ -45,6 +45,13 @@ Acceptance checks:
 ## Guardrails
 Use isolated test identities and Stripe test mode only when the environment is proven safe. The preview may share Production database configuration; do not create, edit, or delete real customer records or perform migrations. If safe end-to-end testing cannot be established, document the blocker and withhold the review-ready announcement.
 
+## Verified partial Discovery walkthrough — 2026-11-29
+- **App deployed:** Development commit `f9d0c54c0ad1b11196c464b9192c431fe8826ba5`, READY preview `https://chatgpt-next-25-7of8xdogm-ct-next-25.vercel.app`.
+- **Browser test runner:** workflow commit `5c07cd3e1038e5a84b9aa1cd9d4ac37b4823ef54`; GitHub Actions run [46258266635](https://github.com/ctarte/CHATGPT-NEXT25/actions/runs/46258266635), read-only checks: **desktop 27/27 passed, mobile 27/27 passed**.
+- **Actual journey evidence:** Starting anonymous, choose a starting point, mark a desired condition, navigate between clue steps, enter recommendations, confirm practical opportunity explanation, advance an idea, return to the exact previous title, advance again, skip remaining recommendations, answer four quick questions, and confirm Discovery's section destinations and seven-section guide exist. No write requests allowed by journey test.
+- **Corrected defect:** initial test run 46257957288 showed “Previous idea” returning to the wrong title because the underlying round re-ranked when ideas were marked seen. Commit `f9d0c54` holds the round sequence stable; retested in runs 46258168837 and 46258266635 (both desktop/mobile PASS).
+- **Limits:** This does NOT establish full interactive acceptance of Sections 01–07, reactions and refinements after initial reveal, focus/scroll at every step, actual persistence, dashboard or account-dependent features. Anchors' presence does not establish their functionality. Tablet and authenticated flows remain NOT VERIFIED. Production database and customer records untouched.
+
 ## Verification attempt — 2026-11-18
 - **Deployment:** `6ead246a4ef52e44686d9282632c714f58aa0463`; Vercel state **READY**; hostname `chatgpt-next-25-k57dqezt2-ct-next-25.vercel.app`.
 - **Live-browser blocker:** the available external web fetch could not open a Development preview; the local browser runtime has Chromium and Python Playwright but DNS/network access to Vercel is unavailable. Thus **no live screenshots, clicks, keyboard, mobile, or end-to-end interactions have been verified**.
