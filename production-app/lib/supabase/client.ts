@@ -1,14 +1,10 @@
 "use client";
+import { developmentPublicConfig } from "./development-config";
 
 import { createBrowserClient } from "@supabase/ssr";
 
 export function createClient() {
-  const url =
-    process.env.NEXT_PUBLIC_NEXT25_SUPABASE_URL ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey =
-    process.env.NEXT_PUBLIC_NEXT25_SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const {url,key:anonKey}=developmentPublicConfig();
 
   if (!url || !anonKey) {
     throw new Error("Supabase public environment variables are not configured.");

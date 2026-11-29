@@ -1,11 +1,12 @@
+import {developmentPublicConfig} from "@/lib/supabase/development-config";
 import Stripe from "stripe";
 import {createClient as createAdminClient} from "@supabase/supabase-js";
 import {serverEnv,configuredTierPrices,type CheckoutTier} from "@/lib/server/env";
 
 function adminClient(){
- const url=process.env.NEXT25_SUPABASE_URL||process.env.SUPABASE_URL;
- const key=process.env.NEXT25_SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.NEXT25_SUPABASE_SECRET_KEY||process.env.SUPABASE_SECRET_KEY;
- if(!url||!key)throw new Error("Server persistence is not configured.");
+ const {url}=developmentPublicConfig();
+ const key=process.env.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY;
+ if(process.env.VERCEL_ENV!=="preview"||!key||!key.startsWith("sb_secret_"))throw new Error("Server persistence is not configured.");
  return createAdminClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
 }
 
@@ -18,6 +19,7 @@ export async function POST(req:Request){
  let event:Stripe.Event;
  try{event=stripe.webhooks.constructEvent(await req.text(),sig,e.stripeWebhook)}
  catch{return new Response("Invalid signature",{status:400})}
+ if(event.livemode)return new Response("Live events prohibited in Development",{status:403});
  if(event.type!=="checkout.session.completed")return new Response("ok");
  // Preview currently shares database credentials with Production. Fail closed until
  // a dedicated test database is configured and this guard is deliberately enabled.

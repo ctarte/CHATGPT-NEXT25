@@ -33,7 +33,7 @@ export async function POST(req:Request){
   const e=serverEnv();
   const priceId=priceForTier(selected);
   const stripe=new Stripe(e.stripeSecret);
-  const site=process.env.NEXT_PUBLIC_SITE_URL;
+  const site=process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_URL?.endsWith(".vercel.app")?`https://${process.env.VERCEL_URL}`:undefined;
   if(!site)return NextResponse.json({error:"Checkout is temporarily unavailable.",code:"SITE_URL_MISSING"},{status:503});
   const s=await stripe.checkout.sessions.create({
    mode:"payment",

@@ -9,8 +9,10 @@ function requireEnv(name:string):string{
 }
 
 export function serverEnv(){
+ const stripeSecret=requireEnv("STRIPE_SECRET_KEY");
+ if(process.env.VERCEL_ENV!=="preview"||!stripeSecret.startsWith("sk_test_"))throw new Error("Development requires Stripe test mode.");
  return {
-  stripeSecret:requireEnv("STRIPE_SECRET_KEY"),
+  stripeSecret,
   stripeWebhook:requireEnv("STRIPE_WEBHOOK_SECRET"),
   // Keep legacy configuration for already-created Founding Client sessions.
   priceId:requireEnv("STRIPE_PRICE_FOUNDING_CLIENT"),
