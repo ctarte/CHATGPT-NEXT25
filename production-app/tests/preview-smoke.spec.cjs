@@ -178,7 +178,9 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await page.goto(new URL('/start',base).toString(),{waitUntil:'domcontentloaded'});
   await requireActualPreview(page);
   await expect(page.getByText('Which thought sounds closest?')).toBeVisible();
+  await page.waitForTimeout(600); // Allow anonymous record hydration to finish before the first response.
   await page.getByRole('button',{name:'I’d like to explore a business.'}).click();
+  await expect(page.getByRole('button',{name:/Give you my first clue/})).toBeEnabled();
   await page.getByRole('button',{name:/Give you my first clue/}).click();
   await expect(page.getByRole('heading',{name:/If what comes next felt better/})).toBeVisible();
   await page.getByRole('button',{name:'Independence',exact:true}).click();
@@ -263,17 +265,19 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await field.locator(':scope > summary').click();
   await expect(field).toHaveAttribute('open','');
   const card=field.locator('.field-columns section:first-child article').first();
-  const keep=card.getByRole('button',{name:'KEEP IN MY FIELD'});
+  const cardTitle=await card.locator('h3').innerText();
+  const trackedCard=field.locator('.field-columns section:first-child article').filter({has:page.getByRole('heading',{name:cardTitle,exact:true})});
+  const keep=trackedCard.getByRole('button',{name:'KEEP IN MY FIELD'});
   await keep.click();
   await expect(keep).toHaveAttribute('aria-pressed','true');
   await keep.click();
   await expect(keep).toHaveAttribute('aria-pressed','false');
-  const reject=card.getByRole('button',{name:'THAT DOESN’T FEEL RIGHT'});
+  const reject=trackedCard.getByRole('button',{name:'THAT DOESN’T FEEL RIGHT'});
   await reject.click();
   await expect(reject).toHaveAttribute('aria-pressed','true');
   await reject.click();
   await expect(reject).toHaveAttribute('aria-pressed','false');
-  await card.getByRole('button',{name:'EXPLORE DEEPER'}).click();
+  await trackedCard.getByRole('button',{name:'EXPLORE DEEPER'}).click();
   await expect(page.getByRole('dialog',{name:'Opportunity brief'})).toBeVisible();
   await page.getByRole('dialog',{name:'Opportunity brief'}).getByRole('button',{name:/CLOSE/}).click();
   await expect(page.getByRole('dialog',{name:'Opportunity brief'})).toHaveCount(0);
