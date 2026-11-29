@@ -119,3 +119,40 @@ test.describe('Development preview — public customer journey', () => {
      await expect(page).toHaveURL(new URL('/',base).toString());
    });
  });
+
+test.describe('Consolidated public navigation and guidance',()=>{
+ test('Explore practical examples can be opened and closed by keyboard',async({page})=>{
+  await page.goto(new URL('/explore',base).toString());
+  await requireActualPreview(page);
+  const summary=page.getByText('See what you would do and how to begin',{exact:true}).first();
+  await expect(summary).toBeVisible();
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(summary.locator('..')).toHaveAttribute('open','');
+  await expect(summary.locator('..')).toContainText('First step:');
+  await page.keyboard.press('Enter');
+  await expect(summary.locator('..')).not.toHaveAttribute('open','');
+ });
+ test('Shared guidance keeps supporting context optional',async({page})=>{
+  await page.goto(new URL('/explore',base).toString());
+  const summary=page.getByText('Why this matters (optional)',{exact:true});
+  await expect(summary).toBeVisible();
+  await expect(summary.locator('..')).not.toHaveAttribute('open','');
+  await summary.click();
+  await expect(summary.locator('..')).toHaveAttribute('open','');
+  await summary.click();
+  await expect(summary.locator('..')).not.toHaveAttribute('open','');
+ });
+ test('Public navigation connects major pages and supports return',async({page})=>{
+  await page.goto(new URL('/',base).toString());
+  for(const route of ['/how-it-works','/explore','/blueprint','/pricing','/about']){
+   const link=page.locator('header nav a[href="'+route+'"]').first();
+   await expect(link).toBeVisible();
+   await link.click();
+   await expect(page).toHaveURL(new URL(route,base).toString());
+   await requireActualPreview(page);
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(new URL('/pricing',base).toString());
+ });
+});
