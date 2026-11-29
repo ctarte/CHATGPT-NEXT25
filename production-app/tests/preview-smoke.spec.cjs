@@ -197,6 +197,17 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await page.getByRole('button',{name:/Continue to the next idea/}).click();
   await page.getByRole('button',{name:/Continue to my Discovery findings/}).click();
   await expect(page.getByText('ONE QUICK QUESTION',{exact:true})).toBeVisible();
+  for(let question=0;question<4;question++){
+   await expect(page.locator('.quick-answers button').first()).toBeVisible();
+   const currentQuestion=await page.locator('.quick-layer h1').innerText();
+   await page.locator('.quick-answers button').first().click();
+   if(question<3)await expect(page.locator('.quick-layer h1')).not.toHaveText(currentQuestion);
+  }
+  await expect(page.locator('#discovery-signals')).toBeVisible();
+  for(const section of ['discovery-profile','discovery-raw-material','discovery-map','discovery-field','discovery-next']){
+   expect(await page.locator('#'+section).count(),'Missing Discovery destination: '+section).toBe(1);
+  }
+  await expect(page.getByText('View all seven Discovery sections',{exact:false}).first()).toBeVisible();
   await testInfo.attach('anonymous-journey.txt',{body:JSON.stringify({firstTitle,attemptedWrites},null,2),contentType:'text/plain'});
   expect(attemptedWrites,'Anonymous journey must not mutate remote services').toEqual([]);
  });
