@@ -253,6 +253,11 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await expect(journal.locator('a[href="#discovery-raw-material"]')).toHaveCount(1);
   await expect(journal.locator('a[href="#discovery-map"]')).toHaveCount(1);
   await expect(journal.locator('a[href="#discovery-field"]')).toHaveCount(1);
+  await journal.locator('a[href="#discovery-profile"]').click();
+  await expect(profile).toHaveAttribute('open','');
+  await expect(page.getByRole('button',{name:/Return to my Discovery Journal/}).first()).toBeVisible();
+  await page.getByRole('button',{name:/Return to my Discovery Journal/}).first().click();
+  await expect(page).toHaveURL(/#discovery-journal$/);
   // Section 06: keep/reverse a recommendation and open/close its detailed brief.
   const field=page.locator('details.field-opportunity-list');
   await field.locator(':scope > summary').click();
@@ -263,6 +268,11 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await expect(keep).toHaveAttribute('aria-pressed','true');
   await keep.click();
   await expect(keep).toHaveAttribute('aria-pressed','false');
+  const reject=card.getByRole('button',{name:'THAT DOESN’T FEEL RIGHT'});
+  await reject.click();
+  await expect(reject).toHaveAttribute('aria-pressed','true');
+  await reject.click();
+  await expect(reject).toHaveAttribute('aria-pressed','false');
   await card.getByRole('button',{name:'EXPLORE DEEPER'}).click();
   await expect(page.getByRole('dialog',{name:'Opportunity brief'})).toBeVisible();
   await page.getByRole('dialog',{name:'Opportunity brief'}).getByRole('button',{name:/CLOSE/}).click();
