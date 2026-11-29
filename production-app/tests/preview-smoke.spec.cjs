@@ -211,13 +211,13 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
 
   // Section 01: secondary explanation opens and closes without losing state.
   const guide=page.locator('#discovery-guide > details').first();
-  await guide.locator('summary').click();
+  await guide.locator(':scope > summary').click();
   await expect(guide).toHaveAttribute('open','');
-  await guide.locator('summary').click();
+  await guide.locator(':scope > summary').click();
   await expect(guide).not.toHaveAttribute('open','');
   // Section 02: editable interpretation and reversible disclosure.
   const profile=page.locator('details#discovery-profile');
-  await profile.locator('summary').click();
+  await profile.locator(':scope > summary').click();
   await expect(profile).toHaveAttribute('open','');
   const profileEdit=profile.locator('details.discovery-optional-guide').first();
   await profileEdit.locator('summary').click();
@@ -225,7 +225,7 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await profileEdit.locator('summary').click();
   await profileEdit.locator('summary').click();
   await expect(profileEdit.locator('textarea')).toHaveValue('I prefer independent analytical work.');
-  await profile.locator('summary').click();
+  await profile.locator(':scope > summary').click();
   await expect(profile).not.toHaveAttribute('open','');
   // Section 03: the raw-material panel can be closed and reopened with its answers intact.
   await page.getByRole('button',{name:/Put my raw material on the table/}).click();
@@ -255,7 +255,7 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await expect(journal.locator('a[href="#discovery-field"]')).toHaveCount(1);
   // Section 06: keep/reverse a recommendation and open/close its detailed brief.
   const field=page.locator('details.field-opportunity-list');
-  await field.locator('summary').click();
+  await field.locator(':scope > summary').click();
   await expect(field).toHaveAttribute('open','');
   const card=field.locator('.field-columns section:first-child article').first();
   const keep=card.getByRole('button',{name:'KEEP IN MY FIELD'});
@@ -267,7 +267,7 @@ test.describe('Anonymous Discovery journey — safe local interactions only',()=
   await expect(page.getByRole('dialog',{name:'Opportunity brief'})).toBeVisible();
   await page.getByRole('dialog',{name:'Opportunity brief'}).getByRole('button',{name:/CLOSE/}).click();
   await expect(page.getByRole('dialog',{name:'Opportunity brief'})).toHaveCount(0);
-  await field.locator('summary').click();
+  await field.locator(':scope > summary').click();
   await expect(field).not.toHaveAttribute('open','');
   // Section 07: a next-direction choice can be changed without redirecting or saving.
   const next=page.locator('.next-lanes');
