@@ -1412,3 +1412,14 @@ main .opportunity-plain-language small{color:#425665}
 main [id]{scroll-margin-top:110px}
 main .world-card details>summary,main .dash-possibilities details>summary{cursor:pointer;font-size:16px;line-height:1.5;min-height:44px}
 @media(max-width:760px){.page-guidance .page-guidance-grid{grid-template-columns:1fr}main .discovery-optional-guide,main .opportunity-plain-language{padding:12px 14px}main [id]{scroll-margin-top:80px}}
+
+/* Accessible compact navigation without changing the approved desktop header. */
+.mobile-navigation{display:none}
+@media(max-width:760px){
+ .site-header{position:relative}
+ .site-header>.mobile-navigation{display:block;position:relative;z-index:80;margin-left:auto}
+ .site-header>.mobile-navigation>summary{display:flex;align-items:center;min-height:44px;padding:10px 14px;border:1px solid #a67c38;color:#132f43;background:#f7f5ef;cursor:pointer;font-size:16px;font-weight:700}
+ .site-header>.mobile-navigation[open]>.mobile-navigation-links{display:flex;flex-direction:column;gap:0;position:absolute;right:0;top:100%;min-width:min(82vw,290px);max-height:75vh;overflow-y:auto;padding:10px;background:#fff;border:1px solid #a67c38;box-shadow:0 10px 28px rgba(14,32,47,.2)}
+ .site-header .mobile-navigation-links a{display:block;color:#173e5b!important;padding:12px 14px;font-size:16px;line-height:1.5;text-decoration:none;min-height:44px}
+ .site-header .mobile-navigation-links a:hover,.site-header .mobile-navigation-links a:focus-visible{background:#edf3f6}
+}
