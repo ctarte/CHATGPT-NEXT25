@@ -23,8 +23,8 @@ jobs:
       matrix:
         viewport: [desktop, mobile]
     env:
-      PREVIEW_URL: https://chatgpt-next-25-laeo2ddbo-ct-next-25.vercel.app
-      EXPECTED_PREVIEW_COMMIT: f4e14711d23c1b2cd5604461719722c825a97ae1
+      PREVIEW_URL: https://chatgpt-next-25-iy9jxfmvg-ct-next-25.vercel.app
+      EXPECTED_PREVIEW_COMMIT: 4b27edc9377294579023972e67d79ed82da55ea8
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +49,13 @@ jobs:
           echo "Preview target: $PREVIEW_URL"
           echo "Expected deployed commit (pinned from Vercel): $EXPECTED_PREVIEW_COMMIT"
           echo "Test runner commit: $GITHUB_SHA"
+      - name: Wait for pinned preview
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --output /dev/null --header "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" "$PREVIEW_URL/"; then exit 0; fi
+            sleep 10
+          done
+          exit 1
       - name: Run read-only smoke checks
         working-directory: production-app
         run: |
