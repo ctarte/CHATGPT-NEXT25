@@ -19,7 +19,7 @@ export function buildDiscoveryField(universe:Possibility[],wanted:string[],avoid
   const why=matches.length
    ?"Connects with your interest in "+matches.join(" and ").toLowerCase()+"."
    :p.desc;
-  return {title:p.title,world:p.world,lane:p.lane,description:p.desc,watch:p.watch,experiment:p.experiment,reason:why+(conflicts.length?" Worth examining carefully because it may involve "+conflicts.join(" and ").toLowerCase()+".":"")};
+  return {title:p.title,world:p.world,lane:p.lane,description:[p.desc,p.activities,p.audience&&`Potential audience: ${p.audience}`,p.incomeModel&&`Possible income: ${p.incomeModel}`].filter(Boolean).join(' '),watch:p.watch,experiment:p.experiment,reason:why+(conflicts.length?" Worth examining carefully because it may involve "+conflicts.join(" and ").toLowerCase()+".":"")};
  };
  // Show credible matches first, then widen the field rather than filling it with near-identical options.
  const candidates=ranked.filter(p=>p.lane!=="SURPRISE ME"&&!rejected.has(p.title));
