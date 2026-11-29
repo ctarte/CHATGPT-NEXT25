@@ -45,6 +45,19 @@ Acceptance checks:
 ## Guardrails
 Use isolated test identities and Stripe test mode only when the environment is proven safe. The preview may share Production database configuration; do not create, edit, or delete real customer records or perform migrations. If safe end-to-end testing cannot be established, document the blocker and withhold the review-ready announcement.
 
+## Seven-section anonymous interaction audit — 2026-11-29
+- **Successful workflow:** [GitHub Actions run 46258967804](https://github.com/ctarte/CHATGPT-NEXT25/actions/runs/46258967804); desktop **27/27 PASS**, mobile **27/27 PASS** against pinned READY preview commit `f9d0c54c0ad1b11196c464b9192c431fe8826ba5`.
+- **Test source:** `production-app/tests/preview-smoke.spec.cjs` at `f7e55b35a7566fb9e68045765f9945c14eefd1bf`. All non-GET/HEAD/OPTIONS browser requests are blocked and asserted absent in the extended anonymous walkthrough.
+- **Section 01:** Optional orientation disclosure opens and closes.
+- **Section 02:** Discovery Profile opens/closes; a finding correction survives closing/reopening its edit disclosure.
+- **Section 03:** Raw-material questions open/close; entered answer persists within the anonymous browser session when reopened.
+- **Section 04:** Portrait correction survives disclosure toggle; a map response can be selected and reversed.
+- **Section 05:** Profile, raw material, portrait, and field return/continuation links are present; **actual navigation and state after clicking those links still need dedicated verification**.
+- **Section 06:** Opportunity list opens and closes; Keep In My Field selection toggles on and off; Explore Deeper opens an Opportunity Brief dialog, which closes using its close button.
+- **Section 07:** Next-direction choices can be selected and changed; previous selection is cleared.
+- **Earlier first-pass failure:** workflow 46258818405 selected both an outer and nested `summary` in Section 01; Playwright strict-selector ambiguity, not a confirmed website defect. Corrected by direct-child selector in `f7e55b35`, followed by green run.
+- **Remaining acceptance gaps (NOT VERIFIED):** actual post-Section 05 backward-navigation state, all alternative choice branches and five-round/refinement entitlement limits, authenticated save/resume/persistence, research, Stripe checkout and entitlement issuance, responsive tablet visual review, complete accessibility assessment, and final Blueprint delivery. Do not treat this green test run as final release approval.
+
 ## Verified partial Discovery walkthrough — 2026-11-29
 - **App deployed:** Development commit `f9d0c54c0ad1b11196c464b9192c431fe8826ba5`, READY preview `https://chatgpt-next-25-7of8xdogm-ct-next-25.vercel.app`.
 - **Browser test runner:** workflow commit `5c07cd3e1038e5a84b9aa1cd9d4ac37b4823ef54`; GitHub Actions run [46258266635](https://github.com/ctarte/CHATGPT-NEXT25/actions/runs/46258266635), read-only checks: **desktop 27/27 passed, mobile 27/27 passed**.
