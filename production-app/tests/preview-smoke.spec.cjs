@@ -163,3 +163,41 @@ test.describe('Consolidated public navigation and guidance',()=>{
   await expect(page).toHaveURL(new URL('/pricing',base).toString());
  });
 });
+
+test.describe('Anonymous Discovery journey — safe local interactions only',()=>{
+ test('clues, reactions, previous idea and skip to findings',async({page},testInfo)=>{
+  // Any write is forbidden. An unexpected request fails the test rather than touching shared services.
+  const attemptedWrites=[];
+  await page.route('**/*',async route=>{
+   const request=route.request();
+   if(!['GET','HEAD','OPTIONS'].includes(request.method())){
+    attemptedWrites.push(request.method()+' '+request.url());
+    await route.abort('blockedbyclient');
+   }else await route.continue();
+  });
+  await page.goto(new URL('/start',base).toString(),{waitUntil:'domcontentloaded'});
+  await requireActualPreview(page);
+  await expect(page.getByText('Which thought sounds closest?')).toBeVisible();
+  await page.getByRole('button',{name:'I’d like to explore a business.'}).click();
+  await page.getByRole('button',{name:/Give you my first clue/}).click();
+  await expect(page.getByRole('heading',{name:/If what comes next felt better/})).toBeVisible();
+  await page.getByRole('button',{name:'Independence',exact:true}).click();
+  await page.getByRole('button',{name:/Continue →/}).click();
+  await expect(page.getByRole('heading',{name:/What would you be perfectly happy/})).toBeVisible();
+  await page.getByRole('button',{name:/Put these clues to work/}).click();
+  const heading=page.locator('#current-discovery-idea');
+  await expect(heading).toBeVisible();
+  const firstTitle=await heading.innerText();
+  await expect(page.locator('.opportunity-plain-language')).toContainText('WHAT YOU WOULD ACTUALLY DO');
+  await page.getByRole('button',{name:/Continue to the next idea/}).click();
+  await expect(heading).not.toHaveText(firstTitle);
+  await expect(page.getByRole('button',{name:/Previous idea/})).toBeVisible();
+  await page.getByRole('button',{name:/Previous idea/}).click();
+  await expect(heading).toHaveText(firstTitle);
+  await page.getByRole('button',{name:/Continue to the next idea/}).click();
+  await page.getByRole('button',{name:/Continue to my Discovery findings/}).click();
+  await expect(page.getByText('ONE QUICK QUESTION',{exact:true})).toBeVisible();
+  await testInfo.attach('anonymous-journey.txt',{body:JSON.stringify({firstTitle,attemptedWrites},null,2),contentType:'text/plain'});
+  expect(attemptedWrites,'Anonymous journey must not mutate remote services').toEqual([]);
+ });
+});
