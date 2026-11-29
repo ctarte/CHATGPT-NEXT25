@@ -1398,3 +1398,17 @@ html body .start-wrap :is(button,a,summary,input,textarea,select):focus-visible{
 }
 html body .start-wrap .field-opportunity-list>summary span{font-size:15px!important}
 html body .start-wrap .field-columns article small{font-size:15px!important;line-height:1.5!important}
+
+/* Shared customer journey: concise guidance and reversible detail. */
+.page-guidance .page-guidance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+main .discovery-optional-guide,.page-guidance .discovery-optional-guide{background:#f1f5f7;color:#203b4d;border:1px solid #a8bfcc;padding:12px 16px;margin:14px 0;border-radius:4px;line-height:1.65}
+main .discovery-optional-guide>summary,.page-guidance .discovery-optional-guide>summary{color:#173e5b;font-size:16px;font-weight:700;cursor:pointer;min-height:44px;align-content:center}
+main .discovery-optional-guide p{color:#203b4d;font-size:16px;line-height:1.65}
+main :is(a,button,summary,input,textarea,select):focus-visible,.site-header a:focus-visible{outline:3px solid #a67c38;outline-offset:3px}
+main .opportunity-plain-language{padding:18px 20px;margin:20px 0;border-left:3px solid #a67c38;background:#f1f5f7;color:#203b4d}
+main .opportunity-plain-language strong{display:block;color:#173e5b;font-size:15px;line-height:1.5}
+main .opportunity-plain-language p{color:#203b4d;font-size:16px;line-height:1.65;margin:6px 0 18px}
+main .opportunity-plain-language small{color:#425665}
+main [id]{scroll-margin-top:110px}
+main .world-card details>summary,main .dash-possibilities details>summary{cursor:pointer;font-size:16px;line-height:1.5;min-height:44px}
+@media(max-width:760px){.page-guidance .page-guidance-grid{grid-template-columns:1fr}main .discovery-optional-guide,main .opportunity-plain-language{padding:12px 14px}main [id]{scroll-margin-top:80px}}
