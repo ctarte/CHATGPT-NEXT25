@@ -145,8 +145,15 @@ test.describe('Consolidated public navigation and guidance',()=>{
  });
  test('Public navigation connects major pages and supports return',async({page})=>{
   await page.goto(new URL('/',base).toString());
+  const isMobile=page.viewportSize().width<=760;
   for(const route of ['/how-it-works','/explore','/blueprint','/pricing','/about']){
-   const link=page.locator('header nav a[href="'+route+'"]').first();
+   if(isMobile){
+    const menu=page.locator('header details.mobile-navigation');
+    await expect(menu.locator('summary')).toBeVisible();
+    if(!(await menu.getAttribute('open')))await menu.locator('summary').click();
+    await expect(menu).toHaveAttribute('open','');
+   }
+   const link=page.locator((isMobile?'header .mobile-navigation-links':'header nav')+' a[href="'+route+'"]').first();
    await expect(link).toBeVisible();
    await link.click();
    await expect(page).toHaveURL(new URL(route,base).toString());
