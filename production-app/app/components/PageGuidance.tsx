@@ -5,9 +5,10 @@ export function PageGuidance({label,purpose,why,next,href,action}:Props){
   <p className="page-guidance-kicker">{label} · A QUICK GUIDE</p>
   <div className="page-guidance-grid">
    <div><strong>What you are seeing</strong><p>{purpose}</p></div>
-   <div><strong>Why it matters</strong><p>{why}</p></div>
+   
    <div><strong>What to do next</strong><p>{next}</p></div>
   </div>
+  <details className="discovery-optional-guide"><summary>Why this matters (optional)</summary><p>{why}</p></details>
   <Link className="page-guidance-action" href={href}>{action} →</Link>
  </aside>
 }
