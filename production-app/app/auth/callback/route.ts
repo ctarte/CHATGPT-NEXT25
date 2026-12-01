@@ -1,3 +1,4 @@
+import { developmentPublicConfig } from "@/lib/supabase/development-config";
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -8,7 +9,7 @@ export async function GET(request: NextRequest) {
   // Only permit same-site relative destinations. Never allow the callback
   // query string to redirect authentication to an external origin.
   const next =
-    requestedNext.startsWith("/") && !requestedNext.startsWith("//")
+    requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\")
       ? requestedNext
       : "/dashboard";
   const response = NextResponse.redirect(
@@ -17,18 +18,11 @@ export async function GET(request: NextRequest) {
 
   if (!code) return response;
 
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_NEXT25_SUPABASE_URL ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey =
-    process.env.NEXT_PUBLIC_NEXT25_SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.redirect(
-      new URL("/auth/sign-in?error=callback", url.origin)
-    );
+  let config: ReturnType<typeof developmentPublicConfig>;
+  try { config = developmentPublicConfig(); } catch {
+    return NextResponse.redirect(new URL("/auth/sign-in?error=callback", url.origin));
   }
+  const {url: supabaseUrl, key: supabaseAnonKey} = config;
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
