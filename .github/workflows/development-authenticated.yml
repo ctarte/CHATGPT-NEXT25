@@ -1,0 +1,23 @@
+name: Development authenticated isolation
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/checkout-entitlements-blueprint-review
+    paths:
+      - '.github/workflows/development-authenticated.yml'
+      - 'production-app/tests/development-authenticated.mjs'
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node production-app/tests/development-authenticated.mjs

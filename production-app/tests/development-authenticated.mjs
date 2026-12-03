@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const base='https://gkscvibcubqkzehvxmjn.supabase.co';
+const pub="sb_publishable_LSt44gaKTH8OT5kYWv_2dg_wHsNsmuN";
+const secret=process.env.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY;
+assert(secret?.startsWith('sb_secret_'),'Missing Development-only admin secret');
+async function req(path,key,token,method='GET',body){
+ const r=await fetch(base+path,{method,headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',Prefer:'return=representation'},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await r.json().catch(()=>null);return {status:r.status,data,ok:r.ok};
+}
+const users=[];
+try{
+ for(const name of ['Elena Mitchell','Robert Hayes']){
+  const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+randomUUID()+'Aa1!';
+  const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,user_metadata:{full_name:name}});
+  assert(created.ok&&created.data?.id,'Development account creation failed: '+created.status);
+  const u={id:created.data.id,email,password};users.push(u);
+  const login=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email,password});
+  assert(login.ok&&login.data?.user?.id===u.id,'Password authentication failed: '+login.status);
+  u.token=login.data.access_token;
+  const record=await req('/rest/v1/discovery_records',pub,u.token,'POST',{user_id:u.id,version:2,record:{acceptanceMarker:name}});
+  assert(record.ok,'Own record save failed: '+record.status);
+  console.log(name+': real authentication and own record save passed');
+ }
+ for(const [a,b] of [[users[0],users[1]],[users[1],users[0]]]){
+  const read=await req('/rest/v1/discovery_records?select=user_id,record',pub,a.token);
+  assert(read.ok&&read.data.length===1&&read.data[0].user_id===a.id,'Record isolation failed');
+  const update=await req('/rest/v1/discovery_records?user_id=eq.'+b.id,pub,a.token,'PATCH',{record:{acceptanceMarker:'unauthorized'}});
+  assert(update.ok&&update.data.length===0,'Cross-user update not blocked');
+  const paid=await req('/rest/v1/purchase_entitlements?select=id',pub,a.token);
+  assert(paid.ok&&paid.data.length===0,'Unexpected paid entitlement');
+  const logout=await req('/auth/v1/logout',pub,a.token,'POST');assert(logout.ok,'Sign out failed');
+  const again=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:a.email,password:a.password});
+  assert(again.ok,'Return sign-in failed');a.token=again.data.access_token;
+  const restored=await req('/rest/v1/discovery_records?select=user_id,record',pub,a.token);
+  assert(restored.ok&&restored.data.length===1&&restored.data[0].user_id===a.id&&restored.data[0].record.acceptanceMarker!=='unauthorized','Saved record restoration failed');
+  console.log('Cross-customer read/write isolation, unpaid status and return sign-in passed');
+ }
+}finally{
+ for(const u of users){
+  if(u.token)await req('/auth/v1/logout',pub,u.token,'POST');
+  const removed=await req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE');
+  assert(removed.ok,'Synthetic account cleanup failed: '+removed.status);
+ }
+}
