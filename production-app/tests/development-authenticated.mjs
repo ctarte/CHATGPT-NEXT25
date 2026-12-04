@@ -13,7 +13,7 @@ try{
  for(const name of ['Elena Mitchell','Robert Hayes']){
   const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+randomUUID()+'Aa1!';
   const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,user_metadata:{full_name:name}});
-  assert(created.ok&&created.data?.id,'Development account creation failed: '+created.status);
+  assert(created.ok&&created.data?.id,'Development account creation failed: '+created.status+' code='+String(created.data?.error_code??created.data?.code??'unknown').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,80));
   const u={id:created.data.id,email,password};users.push(u);
   const login=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email,password});
   assert(login.ok&&login.data?.user?.id===u.id,'Password authentication failed: '+login.status);
