@@ -35,8 +35,8 @@ try{
     const page=await context.newPage();
     async function signIn(){
      await page.goto(preview+'/auth/sign-in');
-     await page.getByLabel('Email address').fill(u.email);
-     await page.getByLabel('Password',{exact:true}).fill(u.password);
+     await page.locator('form.signin-form').filter({has:page.getByRole('button',{name:'Sign in securely'})}).getByLabel('Email address',{exact:true}).fill(u.email);
+     await page.locator('form.signin-form').filter({has:page.getByRole('button',{name:'Sign in securely'})}).getByLabel('Password',{exact:true}).fill(u.password);
      await page.getByRole('button',{name:'Sign in securely'}).click();
      await page.waitForURL(preview+'/dashboard',{timeout:30000});
      await page.getByRole('heading',{name:'Your personal Think Tank'}).waitFor();
