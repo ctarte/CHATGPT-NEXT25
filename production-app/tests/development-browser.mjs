@@ -45,6 +45,25 @@ try{
     await page.waitForURL(preview+'/auth/sign-in');
     await signIn();
     assert(!(await page.getByText('FOUNDING CLIENT ACCESS',{exact:true}).count()),'Unpaid account shows paid access');
+    // Exercise actual Discovery controls before any API fixture is written.
+    await page.goto(preview+'/start');
+    const choice=page.getByRole('button',{name:'I’d like to explore a business.'});
+    if(await choice.isVisible()){
+      await page.waitForTimeout(700);
+      await choice.click();
+      await page.getByRole('button',{name:/Give you my first clue/}).click();
+      const pendingSave=page.waitForResponse(r=>r.url()===preview+'/api/discovery'&&r.request().method()==='PUT'&&r.ok(),{timeout:20000}).catch(()=>null);
+      await page.getByRole('button',{name:u.signal,exact:true}).click();
+      const persisted=await pendingSave;
+      assert(persisted,'Interactive Discovery did not produce a successful save');
+      const stored=await page.evaluate(async()=>{const r=await fetch('/api/discovery');return r.json();});
+      assert(stored.record?.record?.wantMore?.includes(u.signal),'Interactive response missing from saved record');
+      console.log(u.name+' '+viewport.width+': interactive Discovery response saved');
+    }else{
+      // Existing account from earlier viewport: verify restored data rather than overwrite.
+      const stored=await page.evaluate(async()=>{const r=await fetch('/api/discovery');return r.json();});
+      assert(stored.record?.record?.wantMore?.includes(u.signal),'Previously saved Discovery response missing');
+    }
     const record={version:2,round:1,startingPoint:'Business',wantMore:[u.signal],wantLess:[],seen:[],reactions:{},rejectionReasons:{},knowledge:{},fieldActions:{},briefsOpened:[]};
     const saved=await page.evaluate(async record=>{const r=await fetch('/api/discovery',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});return {status:r.status,body:await r.json()};},record);
     assert(saved.status===200&&saved.body.saved,'Website save failed: '+saved.status);
