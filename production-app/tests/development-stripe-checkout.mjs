@@ -117,8 +117,36 @@ try{
    if(zip)await zip.fill('06450');
    const emailField=await field('#email,input[autocomplete="email"]',1000);
    if(emailField&&!(await emailField.inputValue()))await emailField.fill(u.email);
-   const submit=page.locator('button[type="submit"]').filter({hasText:/pay/i}).first();
-   await submit.waitFor({timeout:20000});
+   // Stripe uses both native submit buttons and JavaScript-managed buttons.
+   // Prefer a visible exact Pay action (never an alternate wallet or upsell).
+   let submit=null;
+   const deadline=Date.now()+20000;
+   do{
+    for(const frame of page.frames()){
+     const candidates=frame.getByRole('button',{name:/^Pay(?:\s+\$[\d,.]+|\s+now)?$/i});
+     for(let i=0;i<await candidates.count().catch(()=>0);i++){
+      const b=candidates.nth(i);
+      if(await b.isVisible().catch(()=>false)){submit=b;break;}
+     }
+     if(submit)break;
+    }
+    if(!submit){
+     submit=await field('button[data-testid="hosted-payment-submit-button"],button[data-testid="submit-button"],button.SubmitButton,button#submit,button[type="submit"]');
+     if(submit){
+      const label=((await submit.innerText().catch(()=>''))||'').trim();
+      const aria=(await submit.getAttribute('aria-label').catch(()=>null))||'';
+      if(!/^Pay(?:\s|$)/i.test(label)&&!/^Pay(?:\s|$)/i.test(aria))submit=null;
+     }
+    }
+    if(!submit)await page.waitForTimeout(400);
+   }while(!submit&&Date.now()<deadline);
+   if(!submit){
+    for(const frame of page.frames()){
+     const summary=await frame.evaluate(()=>[...document.querySelectorAll('button,[role=button],input[type=submit]')].map(x=>({tag:x.tagName,id:x.id,type:x.getAttribute('type'),text:(x.textContent||'').trim().slice(0,120),label:x.getAttribute('aria-label'),testId:x.getAttribute('data-testid'),disabled:x.disabled===true,visible:!!x.getClientRects().length})).slice(0,30)).catch(()=>null);
+     console.log('Checkout payment action diagnostic: '+safeDiagnostic(JSON.stringify(summary)));
+    }
+    throw new Error('Visible Stripe Pay action not found; no payment submitted');
+   }
    console.log(u.tier+': test amount verified, communicating simulated card payment to Stripe');
    await submit.click();
    // Webhook is the authority. Do not write or synthesize an entitlement here.
