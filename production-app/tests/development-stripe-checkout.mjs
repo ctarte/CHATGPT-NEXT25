@@ -38,7 +38,7 @@ try{
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
     if(url.origin===preview){await route.continue({headers:{...request.headers(),'x-vercel-protection-bypass':bypass}});}
-    else if(url.origin===base||url.hostname==='stripe.com'||url.hostname.endsWith('.stripe.com')||url.hostname==='link.com'||url.hostname.endsWith('.link.com')||['GET','HEAD','OPTIONS'].includes(request.method()))await route.continue();
+    else if(url.origin===base||url.hostname==='stripe.com'||url.hostname.endsWith('.stripe.com')||url.hostname==='stripe.network'||url.hostname.endsWith('.stripe.network')||url.hostname==='stripecdn.com'||url.hostname.endsWith('.stripecdn.com')||url.hostname==='link.com'||url.hostname.endsWith('.link.com')||['GET','HEAD','OPTIONS'].includes(request.method()))await route.continue();
     else await route.abort();
    });
    const page=await context.newPage();
@@ -65,25 +65,58 @@ try{
    console.log(u.tier+': verified cs_test checkout session created');
    await page.goto(url.toString(),{waitUntil:'domcontentloaded',timeout:60000});
    assert(page.url().startsWith('https://checkout.stripe.com/'),'Unexpected checkout host');
-   // Stripe-hosted Checkout may offer several methods; select the visible card option.
-   const cardOption=page.getByText('Card',{exact:true}).first();
-   if(await cardOption.isVisible().catch(()=>false))await cardOption.click().catch(()=>{});
-   const number=page.locator('#cardNumber, input[autocomplete="cc-number"]').first();
-   await number.waitFor({timeout:40000});
+   // Checkout dynamically renders fields; look at the visible main document
+   // and embedded Stripe frames without assuming the old Checkout DOM.
+   async function field(selectors,timeout=0){
+    const deadline=Date.now()+timeout;
+    do{
+     for(const frame of page.frames()){
+      const candidates=frame.locator(selectors);
+      for(let n=0;n<Math.min(await candidates.count().catch(()=>0),10);n++){
+       const candidate=candidates.nth(n);
+       if(await candidate.isVisible().catch(()=>false))return candidate;
+      }
+     }
+     if(Date.now()<deadline)await page.waitForTimeout(400);
+    }while(Date.now()<deadline);
+    return null;
+   }
+   function safeDiagnostic(str){return String(str||'').replace(/cs_test_[A-Za-z0-9]+/g,'cs_test_[redacted]').replace(/dbd-[A-Za-z0-9-]+@example\.com/g,'fictional@example.com').slice(0,600);}
+   const selectors='#cardNumber,input[autocomplete="cc-number"],input[name="cardNumber"],input[name="cardnumber"],input[placeholder*="1234"]';
+   let number=await field(selectors,5000);
+   if(!number){
+    for(const frame of page.frames()){
+     const cardOption=frame.getByText('Card',{exact:true}).first();
+     if(await cardOption.isVisible().catch(()=>false))await cardOption.click().catch(()=>{});
+    }
+    number=await field(selectors,35000);
+   }
+   if(!number){
+    console.log('Checkout layout diagnostic: title='+safeDiagnostic(await page.title()));
+    for(const frame of page.frames()){
+     const summary=await frame.evaluate(()=>({headings:[...document.querySelectorAll('h1,h2,h3,[role=heading]')].map(x=>(x.textContent||'').trim()).slice(0,10),inputs:[...document.querySelectorAll('input')].map(n=>({name:n.name,id:n.id,type:n.type,placeholder:n.placeholder,autocomplete:n.autocomplete})).slice(0,20),buttons:[...document.querySelectorAll('button')].map(x=>(x.textContent||'').trim()).slice(0,15),text:(document.body?.innerText||'').slice(0,350)})).catch(()=>null);
+     console.log('Checkout frame '+safeDiagnostic(JSON.stringify(summary)));
+    }
+    throw new Error('Visible Stripe card input not found; no payment submitted');
+   }
    // Confirm amount before supplying exclusively fictitious Stripe test card details.
    const amountText=u.amount===59500?'$595.00':'$995.00';
-   assert(await page.getByText(amountText,{exact:true}).first().isVisible(),'Checkout price mismatch: '+u.tier);
+   const amountVisible=await page.getByText(amountText,{exact:true}).first().isVisible().catch(()=>false);
+   assert(amountVisible,'Checkout price mismatch: '+u.tier);
    await number.fill('4242424242424242');
-   await page.locator('#cardExpiry,input[autocomplete="cc-exp"]').first().fill('1230');
-   await page.locator('#cardCvc,input[autocomplete="cc-csc"]').first().fill('123');
-   const cardName=page.locator('#billingName, input[autocomplete="cc-name"]').first();
-   if(await cardName.isVisible().catch(()=>false))await cardName.fill(u.name);
-   const country=page.locator('#billingCountry,select[autocomplete="country"]').first();
-   if(await country.isVisible().catch(()=>false))await country.selectOption('US');
-   const zip=page.locator('#billingPostalCode,input[autocomplete="postal-code"]').first();
-   if(await zip.isVisible().catch(()=>false))await zip.fill('06450');
-   const emailField=page.locator('#email,input[autocomplete="email"]').first();
-   if(await emailField.isVisible().catch(()=>false)&&!(await emailField.inputValue()))await emailField.fill(u.email);
+   const expiry=await field('#cardExpiry,input[autocomplete="cc-exp"],input[name="cardExpiry"],input[name="exp-date"],input[placeholder*="MM / YY"]',10000);
+   const cvc=await field('#cardCvc,input[autocomplete="cc-csc"],input[name="cardCvc"],input[name="cvc"],input[placeholder="CVC"]',10000);
+   assert(expiry&&cvc,'Card expiry or CVC field not visible');
+   await expiry.fill('1230');
+   await cvc.fill('123');
+   const cardName=await field('#billingName,input[autocomplete="cc-name"],input[name="billingName"]',3000);
+   if(cardName)await cardName.fill(u.name);
+   const country=await field('#billingCountry,select[autocomplete="country"]',1000);
+   if(country)await country.selectOption('US');
+   const zip=await field('#billingPostalCode,input[autocomplete="postal-code"]',3000);
+   if(zip)await zip.fill('06450');
+   const emailField=await field('#email,input[autocomplete="email"]',1000);
+   if(emailField&&!(await emailField.inputValue()))await emailField.fill(u.email);
    const submit=page.locator('button[type="submit"]').filter({hasText:/pay/i}).first();
    await submit.waitFor({timeout:20000});
    console.log(u.tier+': test amount verified, communicating simulated card payment to Stripe');
