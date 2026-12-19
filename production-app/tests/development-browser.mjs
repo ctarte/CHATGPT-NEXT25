@@ -10,7 +10,8 @@ async function req(path,key,token,method='GET',body){
 }
 
 import {chromium} from 'playwright';
-const preview='https://chatgpt-next-25-6ss2a05t4-ct-next-25.vercel.app';
+const preview=process.env.DBD_PREVIEW_URL;
+assert(preview&&/^https:\/\/chatgpt-next-25-[a-z0-9]+-ct-next-25\.vercel\.app$/.test(preview),'Expected a pinned Development Vercel preview URL');
 const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 assert(bypass,'Missing preview bypass');
 const users=[];
@@ -45,32 +46,51 @@ try{
     await page.waitForURL(preview+'/auth/sign-in');
     await signIn();
     assert(!(await page.getByText('FOUNDING CLIENT ACCESS',{exact:true}).count()),'Unpaid account shows paid access');
-    // Exercise actual Discovery controls before any API fixture is written.
+    // Wait for completed hydration, not merely visible markup. Require the exact
+    // UI-driven payload to be acknowledged, and read it back without a fixture.
+    page.on('response',r=>{if(new URL(r.url()).origin===preview&&new URL(r.url()).pathname==='/api/discovery')console.log('Discovery '+r.request().method()+' '+r.status());});
+    page.on('pageerror',e=>console.log('Browser runtime failure: '+e.name));
     await page.goto(preview+'/start');
-    const choice=page.getByRole('button',{name:'I’d like to explore a business.'});
-    if(await choice.isVisible()){
-      await page.waitForTimeout(700);
-      await choice.click();
-      await page.getByRole('button',{name:/Give you my first clue/}).click();
-      const pendingSave=page.waitForResponse(r=>r.url()===preview+'/api/discovery'&&r.request().method()==='PUT'&&r.ok(),{timeout:20000}).catch(()=>null);
-      await page.getByRole('button',{name:u.signal,exact:true}).click();
-      const persisted=await pendingSave;
-      assert(persisted,'Interactive Discovery did not produce a successful save');
-      const stored=await page.evaluate(async()=>{const r=await fetch('/api/discovery');return r.json();});
-      assert(stored.record?.record?.wantMore?.includes(u.signal),'Interactive response missing from saved record');
-      console.log(u.name+' '+viewport.width+': interactive Discovery response saved');
-    }else{
-      // Existing account from earlier viewport: verify restored data rather than overwrite.
-      const stored=await page.evaluate(async()=>{const r=await fetch('/api/discovery');return r.json();});
-      assert(stored.record?.record?.wantMore?.includes(u.signal),'Previously saved Discovery response missing');
+    const status=page.locator('.save-resume');
+    await status.getByText(/Ready to save|Saved securely/).waitFor({timeout:30000});
+    async function storedRecord(){
+     return page.evaluate(async()=>{const r=await fetch('/api/discovery',{cache:'no-store'});return {status:r.status,body:await r.json()};});
     }
-    const record={version:2,round:1,startingPoint:'Business',wantMore:[u.signal],wantLess:[],seen:[],reactions:{},rejectionReasons:{},knowledge:{},fieldActions:{},briefsOpened:[]};
-    const saved=await page.evaluate(async record=>{const r=await fetch('/api/discovery',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});return {status:r.status,body:await r.json()};},record);
-    assert(saved.status===200&&saved.body.saved,'Website save failed: '+saved.status);
+    async function toggleSignal(expected){
+     const pending=page.waitForResponse(r=>{
+      if(new URL(r.url()).origin!==preview||new URL(r.url()).pathname!=='/api/discovery'||r.request().method()!=='PUT')return false;
+      try{return Boolean(r.request().postDataJSON().wantMore.includes(u.signal))===expected;}catch{return false;}
+     },{timeout:30000});
+     await page.getByRole('button',{name:u.signal,exact:true}).click();
+     const response=await pending;
+     assert(response.ok(),'Interactive Discovery save returned HTTP '+response.status());
+     assert((await response.json()).saved===true,'Interactive save was not acknowledged');
+     await status.getByText('Saved securely',{exact:true}).waitFor();
+     const stored=await storedRecord();
+     assert(stored.status===200,'Readback failed: '+stored.status);
+     assert(Boolean(stored.body.record?.record?.wantMore?.includes(u.signal))===expected,'Interactive response not persisted');
+     return stored.body.record.record;
+    }
+    if(viewport.width===1440){
+     await page.getByRole('button',{name:'I’d like to explore a business.'}).click();
+     await page.getByRole('button',{name:/Give you my first clue/}).click();
+     await toggleSignal(true);
+    }else{
+     const existing=await storedRecord();
+     assert(existing.status===200&&existing.body.record?.record?.wantMore?.includes(u.signal),'Desktop answer not restored on mobile');
+     await toggleSignal(false);
+     await toggleSignal(true);
+    }
     await page.reload();
-    await page.getByRole('heading',{name:u.signal,exact:true}).waitFor();
+    await status.getByText('Saved securely',{exact:true}).waitFor();
+    const restored=(await storedRecord()).body.record.record;
+    assert(restored.progress?.stage===2&&restored.wantMore.includes(u.signal),'Stage or answer lost on reload');
     const other=users.find(x=>x.id!==u.id);
-    assert(!(await page.getByRole('heading',{name:other.signal,exact:true}).count()),'Other customer signal visible');
+    assert(!restored.wantMore.includes(other.signal),'Other customer signal visible');
+    await page.goto(preview+'/dashboard');
+    await page.getByRole('heading',{name:u.signal,exact:true}).waitFor();
+    assert(!(await page.getByRole('heading',{name:other.signal,exact:true}).count()),'Other customer signal visible in dashboard');
+    console.log(u.name+' '+viewport.width+': real UI save, readback, reload and isolation passed');
     for(const path of ['/dashboard/field','/dashboard/briefs','/blueprint','/start']){
      const response=await page.goto(preview+path);
      assert(response&&response.status()<400&&new URL(page.url()).origin===preview,'Customer navigation failed: '+path);
@@ -83,11 +103,12 @@ try{
     await page.waitForURL(preview+'/auth/sign-in');
     await signIn();
     await page.getByRole('heading',{name:u.signal,exact:true}).waitFor();
-    console.log(u.name+' '+viewport.width+': browser sign-in, dashboard, website API save, navigation, sign-out and restoration passed');
+    console.log(u.name+' '+viewport.width+': browser sign-in, dashboard, UI save, navigation, sign-out and restoration passed');
    }finally{await context.close();}
   }
  }
 }finally{
  await browser.close();
- for(const u of users){const removed=await req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE');assert(removed.ok,'Synthetic cleanup failed: '+removed.status);}
+ const cleanup=await Promise.all(users.map(u=>req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE')));
+ assert(cleanup.every(r=>r.ok),'Synthetic cleanup failed');
 }
