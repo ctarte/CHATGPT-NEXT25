@@ -15,6 +15,7 @@ assert(preview&&/^https:\/\/chatgpt-next-25-[a-z0-9]+-ct-next-25\.vercel\.app$/.
 const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 assert(bypass,'Missing preview bypass');
 const users=[];
+const preflightFailures=[];
 const browser=await chromium.launch();
 try{
  for(const [name,signal] of [['Elena Mitchell','Independence'],['Robert Hayes','Teaching']]){
@@ -44,8 +45,18 @@ try{
     }
     await page.goto(preview+'/dashboard');
     await page.waitForURL(preview+'/auth/sign-in');
+    const anonymous=await page.evaluate(async()=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier:'DISCOVERY'})});return r.status;});
+    assert.equal(anonymous,401,'Anonymous checkout was not denied');
     await signIn();
-    assert(!(await page.getByText('FOUNDING CLIENT ACCESS',{exact:true}).count()),'Unpaid account shows paid access');
+    const paidBanner=page.getByText(/^(FOUNDING CLIENT ACCESS|DISCOVERY ACCESS|DISCOVERY \+ OPPORTUNITY INTELLIGENCE ACCESS)$/);
+    assert.equal(await paidBanner.count(),0,'Unpaid account shows paid access');
+    const delivery=await page.evaluate(async()=>{const r=await fetch('/api/blueprint-delivery',{cache:'no-store'});return {status:r.status,body:await r.json()};});
+    assert(delivery.status===200&&delivery.body.status==='ACCESS_REQUIRED'&&delivery.body.downloadAvailable===false,'Unpaid account has incorrect delivery status');
+    const rejectedUpgrade=await page.evaluate(async()=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE'})});return r.status;});
+    assert.equal(rejectedUpgrade,403,'Unpaid account can start upgrade checkout');
+    await page.goto(preview+'/dashboard?checkout=returned');
+    await page.getByRole('heading',{name:'Your personal Think Tank'}).waitFor();
+    assert.equal(await paidBanner.count(),0,'Checkout return alone granted access');
     // Wait for completed hydration, not merely visible markup. Require the exact
     // UI-driven payload to be acknowledged, and read it back without a fixture.
     page.on('response',r=>{if(new URL(r.url()).origin===preview&&new URL(r.url()).pathname==='/api/discovery')console.log('Discovery '+r.request().method()+' '+r.status());});
@@ -104,9 +115,83 @@ try{
     await signIn();
     await page.getByRole('heading',{name:u.signal,exact:true}).waitFor();
     console.log(u.name+' '+viewport.width+': browser sign-in, dashboard, UI save, navigation, sign-out and restoration passed');
+    if(viewport.width===390){
+     // Complete the initial round through every section on a signed-in mobile browser.
+     await page.goto(preview+'/start');
+     await status.getByText('Saved securely',{exact:true}).waitFor();
+     await page.getByRole('button',{name:'Continue →',exact:true}).click();
+     await page.getByRole('button',{name:'Fixed schedules',exact:true}).click();
+     await page.getByRole('button',{name:/Put these clues to work/}).click();
+     const idea=page.locator('#current-discovery-idea');
+     await idea.waitFor();
+     const first=await idea.innerText();
+     await page.getByRole('button',{name:/Continue to the next idea/}).click();
+     await page.waitForFunction(first=>document.querySelector('#current-discovery-idea')?.textContent?.trim()!==first.trim(),first);
+     const second=await idea.innerText();
+     assert.notEqual(second,first,'Next idea did not change');
+     await status.getByText('Saved securely',{exact:true}).waitFor();
+     await page.reload();
+     await idea.waitFor();
+     assert.equal(await idea.innerText(),second,'Current idea changed after signed-in reload');
+     await page.getByRole('button',{name:/Previous idea/}).click();
+     assert.equal(await idea.innerText(),first,'Previous idea did not restore the previous direction');
+     await page.getByRole('button',{name:/Continue to my Discovery findings/}).click();
+     for(let i=0;i<4;i++){await page.locator('.quick-answers button').first().click();}
+     for(const id of ['discovery-guide','discovery-signals','discovery-profile','discovery-raw-material','discovery-map','discovery-field','discovery-next']){
+      assert.equal(await page.locator('#'+id).count(),1,'Discovery section missing: '+id);
+     }
+     const profile=page.locator('details#discovery-profile');
+     await profile.locator(':scope > summary').click();
+     const edit=profile.locator('details.discovery-optional-guide').first();
+     await edit.locator('summary').click();
+     const personal='Fictional '+u.name+' prefers '+u.signal.toLowerCase()+'.';
+     await edit.locator('textarea').fill(personal);
+     await page.getByRole('button',{name:/Put my raw material on the table/}).click();
+     await page.locator('.knowledge-prompts textarea').first().fill('Fictional research skills of '+u.name);
+     const map=page.locator('.portrait-inline-editor').first();
+     await map.locator('summary').click();
+     await map.locator('textarea').fill('Fictional preference: '+u.signal);
+     await status.getByText('Saved securely',{exact:true}).waitFor();
+     const afterEdits=(await storedRecord()).body.record.record;
+     assert(JSON.stringify(afterEdits).includes(personal),'Profile edit not saved');
+     assert(Object.values(afterEdits.knowledge).includes('Fictional research skills of '+u.name),'Raw material not saved');
+     assert(JSON.stringify(afterEdits).includes('Fictional preference: '+u.signal),'Map edit not saved');
+     const disclosure=page.locator('details.field-opportunity-list');
+     await disclosure.locator(':scope > summary').click();
+     const direction=await disclosure.locator('.field-columns section:first-child article h3').first().innerText();
+     const tracked=disclosure.locator('.field-columns section:first-child article').filter({has:page.getByRole('heading',{name:direction,exact:true})});
+     await tracked.getByRole('button',{name:'KEEP IN MY FIELD'}).click();
+     await status.getByText('Saved securely',{exact:true}).waitFor();
+     assert.equal((await storedRecord()).body.record.record.fieldActions[direction],'KEEP IN MY FIELD');
+     await tracked.getByRole('button',{name:'THAT DOESN’T FEEL RIGHT'}).click();
+     await status.getByText('Saved securely',{exact:true}).waitFor();
+     assert.equal((await storedRecord()).body.record.record.fieldActions[direction],'THAT DOESN’T FEEL RIGHT');
+     await page.goto(preview+'/dashboard/field');
+     const discarded=page.locator('.discard-column .field-card').filter({has:page.getByRole('heading',{name:direction,exact:true})});
+     await discarded.waitFor();
+     await page.goto(preview+'/blueprint');
+     await page.getByText('YOUR WORKING SUMMARY',{exact:true}).waitFor();
+     assert.equal(await page.locator('[data-research-opportunity]').count(),0,'Rejected direction was retained in Blueprint');
+     await page.goto(preview+'/dashboard/field');
+     await discarded.locator('select').selectOption('KEEP IN VIEW');
+     await page.getByText('Field saved to your Discovery Record.',{exact:true}).waitFor();
+     await page.goto(preview+'/blueprint');
+     await page.locator('[data-research-opportunity]').first().waitFor();
+     assert.equal(await page.locator('[data-research-opportunity]').first().getAttribute('data-research-opportunity'),direction,'Restored field direction not reflected in Blueprint');
+     console.log(u.name+': seven Discovery destinations, personalized edits, idea restoration, rejected and restored Field/Blueprint state passed');
+    }
+    if(viewport.width===1440){
+     // With fulfillment deliberately disabled, verify correct test price
+     // configuration before refusing to create a payable session.
+     const tier=u.signal==='Independence'?'DISCOVERY':'OPPORTUNITY_INTELLIGENCE';
+     const checkout=await page.evaluate(async tier=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier})});return {status:r.status,code:(await r.json()).code};},tier);
+     console.log(tier+' checkout preflight: HTTP '+checkout.status+' code='+checkout.code);
+     if(checkout.status!==503||checkout.code!=='FULFILLMENT_NOT_READY')preflightFailures.push(tier+' '+checkout.status+' '+checkout.code);
+    }
    }finally{await context.close();}
   }
  }
+ assert.equal(preflightFailures.length,0,'Checkout preflight failures: '+preflightFailures.join('; '));
 }finally{
  await browser.close();
  const cleanup=await Promise.all(users.map(u=>req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE')));
