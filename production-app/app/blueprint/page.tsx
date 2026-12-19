@@ -5,6 +5,7 @@ import {Chrome} from "../components/SiteChrome";
 import {assembleBlueprint} from "../../lib/discovery/blueprintAssembly";
 import {possibilityUniverse} from "../../lib/discovery/possibilities";
 import type {DiscoveryRecord} from "../../lib/discovery/record";
+import {keptFieldTitles} from "../../lib/discovery/fieldActions";
 
 const chapters=[
 ["00","YOUR DISCOVERY SUMMARY™","A concise executive interpretation of the most important findings, directions, evidence and next actions."],
@@ -47,10 +48,7 @@ export default function Page(){
  useEffect(()=>{if(researching!==null||!researchAnchor.current)return;const anchor=researchAnchor.current;let frames=0;const hold=()=>{const card=document.querySelector(`[data-research-opportunity="${CSS.escape(anchor.opportunity)}"]`);if(card instanceof HTMLElement){window.scrollBy({top:card.getBoundingClientRect().top-anchor.top,behavior:"auto"})}frames+=1;if(frames<60)requestAnimationFrame(hold);else {researchAnchor.current=null;document.documentElement.style.overflowAnchor="";document.body.style.overflowAnchor=""}};requestAnimationFrame(hold)},[record,researching]);
  useEffect(()=>{fetch("/api/discovery").then(async r=>{if(r.status===401){setState("signed-out");return}if(!r.ok)throw new Error();const j=await r.json();setRecord(j?.record?.record||null);setState("ready")}).catch(()=>setState("error"))},[]);
  const input=useMemo(()=>{if(!record)return fallback;
-  const preserved=Object.entries(record.fieldActions||{}).filter(([,v])=>v!=="DISCARD").map(([k])=>k);
-  const reactionField=Object.entries(record.reactions||{}).filter(([,v])=>(v==="SHOW ME MORE"||v==="CURIOUS")).map(([id])=>possibilityUniverse.find(p=>p.id===id)?.title).filter((x):x is string=>Boolean(x));
-  const discarded=new Set(Object.entries(record.fieldActions||{}).filter(([,v])=>v==="DISCARD").map(([k])=>k));
-  const field=[...new Set([...preserved,...(record.briefsOpened||[]),...reactionField])].filter(title=>!discarded.has(title));
+  const field=keptFieldTitles(record);
   const unexpected=field.filter(t=>possibilityUniverse.find(p=>p.title===t)?.lane==="SURPRISE ME");
   const knowledge=Object.values(record.knowledge||{}).map(x=>x.trim()).filter(Boolean).slice(0,6);
   const experiments=(record.experiments||[]).map(x=>`${x.possibility} · ${x.time} · ${x.status}`);

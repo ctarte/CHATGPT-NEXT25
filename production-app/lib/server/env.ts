@@ -2,6 +2,8 @@ import "server-only";
 
 export type CheckoutTier = "DISCOVERY" | "OPPORTUNITY_INTELLIGENCE" | "OPPORTUNITY_INTELLIGENCE_UPGRADE";
 
+export const checkoutAmounts:Record<CheckoutTier,number>={DISCOVERY:59500,OPPORTUNITY_INTELLIGENCE:99500,OPPORTUNITY_INTELLIGENCE_UPGRADE:40000};
+
 function requireEnv(name:string):string{
  const value=process.env[name];
  if(!value)throw new Error(`Missing required environment variable: ${name}`);

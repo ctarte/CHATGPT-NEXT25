@@ -1,7 +1,7 @@
 import {developmentPublicConfig} from "@/lib/supabase/development-config";
 import Stripe from "stripe";
 import {createClient as createAdminClient} from "@supabase/supabase-js";
-import {serverEnv,configuredTierPrices,type CheckoutTier} from "@/lib/server/env";
+import {serverEnv,configuredTierPrices,checkoutAmounts,type CheckoutTier} from "@/lib/server/env";
 
 function adminClient(){
  const {url}=developmentPublicConfig();
@@ -20,16 +20,17 @@ export async function POST(req:Request){
  try{event=stripe.webhooks.constructEvent(await req.text(),sig,e.stripeWebhook)}
  catch{return new Response("Invalid signature",{status:400})}
  if(event.livemode)return new Response("Live events prohibited in Development",{status:403});
- if(event.type!=="checkout.session.completed")return new Response("ok");
- // Preview currently shares database credentials with Production. Fail closed until
- // a dedicated test database is configured and this guard is deliberately enabled.
+ if(event.type!=="checkout.session.completed"&&event.type!=="checkout.session.async_payment_succeeded")return new Response("ok");
+ // The separate Development database is enforced by adminClient. Keep this
+ // additional gate closed until sandbox webhook delivery is configured.
  if(process.env.VERCEL_ENV==="preview"&&process.env.NEXT25_ALLOW_PREVIEW_ENTITLEMENT_WRITES!=="true")
   return new Response("Preview entitlement persistence is disabled until test data is isolated",{status:503});
 
  const session=event.data.object as Stripe.Checkout.Session;
  const userId=session.client_reference_id;
  if(!userId||session.metadata?.user_id!==userId)return new Response("Invalid customer reference",{status:400});
- if(session.mode!=="payment"||session.payment_status!=="paid")return new Response("Payment not complete",{status:400});
+ if(session.livemode||!session.id.startsWith("cs_test_")||session.mode!=="payment")return new Response("Unexpected Checkout session",{status:400});
+ if(session.payment_status!=="paid")return new Response("Payment not complete; access not granted",{status:200});
 
  const tier=session.metadata?.purchase_tier;
  const prices=configuredTierPrices();
@@ -40,6 +41,7 @@ export async function POST(req:Request){
   const selected=tier as CheckoutTier;
   const configured=prices[selected];
   if(!configured||session.metadata?.expected_price_id!==configured)return new Response("Unexpected product",{status:400});
+  if(session.currency!=="usd"||session.amount_total!==checkoutAmounts[selected])return new Response("Unexpected purchase amount",{status:400});
   entitlement=selected;
   priceId=configured;
  }else if(!tier&&session.metadata?.expected_price_id===e.priceId){

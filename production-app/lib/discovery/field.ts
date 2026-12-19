@@ -43,7 +43,7 @@ export function buildDiscoveryField(universe:Possibility[],wanted:string[],avoid
  // Keep rejected items visible so the customer can reverse a reaction.
  const rejectedItems=universe.filter(p=>rejected.has(p.title)&&p.lane!=="SURPRISE ME");
  const explore=[...selected.filter(p=>!rejected.has(p.title)),...rejectedItems].map(toItem);
- const unexpected=hasEvidence?ranked.filter(p=>p.lane==="SURPRISE ME"&&!rejected.has(p.title)&&!used.has(p.title)).slice(0,2).map(toItem):[];
+ const unexpected=[...(hasEvidence?ranked.filter(p=>p.lane==="SURPRISE ME"&&!rejected.has(p.title)&&!used.has(p.title)).slice(0,2):[]),...universe.filter(p=>p.lane==="SURPRISE ME"&&rejected.has(p.title))].map(toItem);
  const knowledgeCandidate=hasEvidence?ranked.find(p=>p.world==="WHAT YOU KNOW"&&!rejected.has(p.title)&&!used.has(p.title)&&!unexpected.some(x=>x.title===p.title)):undefined;
  return {curiosities:wanted.slice(0,3),explore,unexpected,knowledge:knowledgeCandidate?toItem(knowledgeCandidate):null};
 }

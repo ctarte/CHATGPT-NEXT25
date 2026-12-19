@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import Stripe from "stripe";
-import {serverEnv,priceForTier,type CheckoutTier} from "@/lib/server/env";
+import {serverEnv,priceForTier,checkoutAmounts,type CheckoutTier} from "@/lib/server/env";
 import {createClient} from "@/lib/supabase/server";
 import {getPurchaseAccess} from "@/lib/entitlements";
 
@@ -23,6 +23,7 @@ export async function POST(req:Request){
   const selected=tier as CheckoutTier;
   const access=await getPurchaseAccess();
   if(!access.authenticated)return NextResponse.json({error:"Sign in before starting checkout.",code:"AUTH_REQUIRED"},{status:401});
+  if(!access.verified)return NextResponse.json({error:"Unable to verify existing purchases. Please try again.",code:"ACCESS_VERIFICATION_UNAVAILABLE"},{status:503});
   if(access.opportunityIntelligence||(selected==="DISCOVERY"&&access.discovery))
    return NextResponse.json({error:"You already have access to this service.",code:"ALREADY_PURCHASED"},{status:409});
   if(selected==="OPPORTUNITY_INTELLIGENCE_UPGRADE"&&!access.discovery)
@@ -33,10 +34,16 @@ export async function POST(req:Request){
   const e=serverEnv();
   const priceId=priceForTier(selected);
   const stripe=new Stripe(e.stripeSecret);
+  const price=await stripe.prices.retrieve(priceId);
+  if(price.livemode||!price.active||price.currency!=="usd"||price.type!=="one_time"||price.unit_amount!==checkoutAmounts[selected])
+   return NextResponse.json({error:"Checkout pricing is temporarily unavailable.",code:"PRICE_CONFIGURATION_MISMATCH"},{status:503});
+  if(process.env.NEXT25_ALLOW_PREVIEW_ENTITLEMENT_WRITES!=="true")
+   return NextResponse.json({error:"Test fulfillment is not enabled yet.",code:"FULFILLMENT_NOT_READY"},{status:503});
   const site=process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_URL?.endsWith(".vercel.app")?`https://${process.env.VERCEL_URL}`:undefined;
   if(!site)return NextResponse.json({error:"Checkout is temporarily unavailable.",code:"SITE_URL_MISSING"},{status:503});
   const s=await stripe.checkout.sessions.create({
    mode:"payment",
+   adaptive_pricing:{enabled:false},
    line_items:[{price:priceId,quantity:1}],
    success_url:`${site}/dashboard?checkout=returned`,
    cancel_url:`${site}/pricing?checkout=cancelled`,
@@ -44,7 +51,7 @@ export async function POST(req:Request){
    customer_email:user.email||undefined,
    metadata:{user_id:user.id,expected_price_id:priceId,purchase_tier:selected}
   });
-  if(!s.url)return NextResponse.json({error:"Checkout is temporarily unavailable.",code:"CHECKOUT_URL_MISSING"},{status:503});
+  if(s.livemode||!s.id.startsWith("cs_test_")||!s.url||new URL(s.url).origin!=="https://checkout.stripe.com")return NextResponse.json({error:"Checkout is temporarily unavailable.",code:"CHECKOUT_URL_MISSING"},{status:503});
   return NextResponse.json({checkoutUrl:s.url});
  }catch(error){
   const code=diagnosticCode(error);

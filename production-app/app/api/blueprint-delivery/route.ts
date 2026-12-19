@@ -13,6 +13,7 @@ export async function GET(){
   const {data:{user},error:authError}=await supabase.auth.getUser();
   if(authError||!user)return NextResponse.json({error:"Sign in to view your Blueprint delivery."},{status:401});
   const access=await getPurchaseAccess();
+  if(!access.verified)return NextResponse.json({error:"Unable to verify purchase access."},{status:503});
   if(!access.discovery)return NextResponse.json({status:"ACCESS_REQUIRED",downloadAvailable:false},{headers:{"Cache-Control":"private, no-store"}});
   // Until the audited approval, private storage, and release database are
   // connected, fail closed. Never infer release from Discovery completion.
