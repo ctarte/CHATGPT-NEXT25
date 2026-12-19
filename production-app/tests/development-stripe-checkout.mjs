@@ -63,6 +63,15 @@ try{
    const sessionId=url.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];
    assert(sessionId,'No test session identifier');
    console.log(u.tier+': verified cs_test checkout session created');
+   const statusPage=await context.newPage();
+   await statusPage.goto(preview+'/dashboard');
+   async function checkoutState(){
+    return statusPage.evaluate(async sessionId=>{const r=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});return {status:r.status,body:await r.json()};},sessionId);
+   }
+   const initialStatus=await checkoutState();
+   assert(initialStatus.status===200&&initialStatus.body.paymentStatus==='unpaid'&&initialStatus.body.checkoutStatus==='open'&&initialStatus.body.amount===u.amount,'Actual Stripe checkout status verification failed before payment: '+initialStatus.status);
+   console.log(u.tier+': authenticated own Stripe session read confirmed open/unpaid, amount correct');
+
    await page.goto(url.toString(),{waitUntil:'domcontentloaded',timeout:60000});
    assert(page.url().startsWith('https://checkout.stripe.com/'),'Unexpected checkout host');
    // Checkout dynamically renders fields; look at the visible main document
@@ -150,7 +159,22 @@ try{
    console.log(u.tier+': test amount verified, communicating simulated card payment to Stripe');
    await submit.click();
    // Webhook is the authority. Do not write or synthesize an entitlement here.
-   const entitlement=await poll(async()=>{const records=await ownEntitlements();return records.find(x=>x.stripe_session_id===sessionId);});
+   let lastState='';
+   const entitlement=await poll(async()=>{
+    const status=await checkoutState();
+    const state=status.status===200?status.body.checkoutStatus+'/'+status.body.paymentStatus:'HTTP '+status.status;
+    if(state!==lastState){console.log(u.tier+': verified Stripe session state '+state);lastState=state;}
+    const records=await ownEntitlements();
+    if(status.status===200&&status.body.paymentStatus==='paid')return records.find(x=>x.stripe_session_id===sessionId);
+    return null;
+   },90000).catch(async e=>{
+    // Only observe visible status/error text, without dumping private values.
+    const errors=await page.locator('[role=alert],.FieldError,.ErrorMessage').allTextContents().catch(()=>[]);
+    const origin=await page.evaluate(()=>location.origin).catch(()=>'(unavailable)');
+    console.log(u.tier+': final Stripe status='+lastState+'; browser origin='+origin+'; visible alerts='+safeDiagnostic(errors.join(' | ')));
+    throw e;
+   });
+   await statusPage.close();
    assert(entitlement.payment_status==='paid'&&entitlement.entitlement===u.tier&&entitlement.user_id===u.id,'Wrong verified entitlement');
    assert.equal((await ownEntitlements()).length,1,'Duplicate fulfillment records');
    await page.goto(preview+'/dashboard');
