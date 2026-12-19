@@ -47,6 +47,8 @@ try{
     await page.waitForURL(preview+'/auth/sign-in');
     const anonymous=await page.evaluate(async()=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier:'DISCOVERY'})});return r.status;});
     assert.equal(anonymous,401,'Anonymous checkout was not denied');
+    const anonRound=await page.evaluate(async()=>{const r=await fetch('/api/discovery/rounds/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({round:1,requestKey:crypto.randomUUID(),goal:'continue',feedback:'Fictional test'})});return r.status;});
+    assert.equal(anonRound,401,'Anonymous round completion not denied');
     await signIn();
     const paidBanner=page.getByText(/^(FOUNDING CLIENT ACCESS|DISCOVERY ACCESS|DISCOVERY \+ OPPORTUNITY INTELLIGENCE ACCESS)$/);
     assert.equal(await paidBanner.count(),0,'Unpaid account shows paid access');
@@ -54,6 +56,8 @@ try{
     assert(delivery.status===200&&delivery.body.status==='ACCESS_REQUIRED'&&delivery.body.downloadAvailable===false,'Unpaid account has incorrect delivery status');
     const rejectedUpgrade=await page.evaluate(async()=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE'})});return r.status;});
     assert.equal(rejectedUpgrade,403,'Unpaid account can start upgrade checkout');
+    const deniedRound=await page.evaluate(async()=>{const r=await fetch('/api/discovery/rounds/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({round:1,requestKey:crypto.randomUUID(),goal:'continue',feedback:'Fictional test'})});return {status:r.status,code:(await r.json()).code};});
+    assert(deniedRound.status===403&&deniedRound.code==='ACCESS_REQUIRED','Unpaid round completion was not denied');
     await page.goto(preview+'/dashboard?checkout=returned');
     await page.getByRole('heading',{name:'Your personal Think Tank'}).waitFor();
     assert.equal(await paidBanner.count(),0,'Checkout return alone granted access');
@@ -192,7 +196,14 @@ try{
      await page.goto(preview+'/blueprint');
      await page.locator('[data-research-opportunity]').first().waitFor();
      assert.equal(await page.locator('[data-research-opportunity]').first().getAttribute('data-research-opportunity'),direction,'Restored field direction not reflected in Blueprint');
-     console.log(u.name+': seven Discovery destinations, personalized edits, idea restoration, rejected and restored Field/Blueprint state passed');
+     await page.goto(preview+'/start');
+     await page.locator('#discovery-next').waitFor();
+     const next=page.locator('.next-lanes');
+     await next.getByRole('button',{name:/I like some ideas and want to discover even more/}).click();
+     await next.getByRole('button',{name:'Continue discovering →',exact:true}).click();
+     await next.getByRole('alert').getByText('A verified Discovery purchase is required before opening another round.',{exact:true}).waitFor();
+     assert.equal((await storedRecord()).body.record.record.round,1,'Unpaid customer advanced the active round');
+     console.log(u.name+': seven Discovery destinations, personalized edits, idea restoration, rejected and restored Field/Blueprint state and unpaid round lock passed');
     }
     if(viewport.width===1440){
      // With fulfillment deliberately disabled, verify correct test price
