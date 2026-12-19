@@ -204,6 +204,66 @@ try{
      await next.getByRole('alert').getByText('A verified Discovery purchase is required before opening another round.',{exact:true}).waitFor();
      assert.equal((await storedRecord()).body.record.record.round,1,'Unpaid customer advanced the active round');
      console.log(u.name+': seven Discovery destinations, personalized edits, idea restoration, rejected and restored Field/Blueprint state and unpaid round lock passed');
+     // A synthetic, isolated Development entitlement tests paid application
+     // authorization only. This is NOT evidence of a Stripe payment/webhook.
+     const entitlement=u.signal==='Independence'?'DISCOVERY':'OPPORTUNITY_INTELLIGENCE';
+     const receipt=randomUUID();
+     const seeded=await req('/rest/v1/purchase_entitlements',secret,null,'POST',{
+      user_id:u.id,stripe_session_id:'cs_test_dbd_synthetic_'+receipt,
+      stripe_event_id:'evt_test_dbd_synthetic_'+receipt,price_id:'price_dbd_synthetic_'+entitlement,
+      payment_status:'paid',entitlement
+     });
+     assert(seeded.ok,'Development synthetic entitlement failed: '+seeded.status);
+     const auth=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});
+     assert(auth.ok&&auth.data?.access_token,'Fictional account token verification failed');
+     const ownEntitlements=await req('/rest/v1/purchase_entitlements?select=user_id,entitlement',pub,auth.data.access_token);
+     assert(ownEntitlements.ok&&ownEntitlements.data.length===1&&ownEntitlements.data[0].user_id===u.id&&ownEntitlements.data[0].entitlement===entitlement,'Paid account entitlement isolation failed');
+     await page.goto(preview+'/dashboard');
+     await paidBanner.waitFor();
+     const paidDelivery=await page.evaluate(async()=>{const r=await fetch('/api/blueprint-delivery',{cache:'no-store'});return {status:r.status,body:await r.json()};});
+     assert(paidDelivery.status===200&&paidDelivery.body.status==='IN_PROGRESS'&&paidDelivery.body.downloadAvailable===false,'Paid Blueprint status did not remain correctly gated');
+     // On the authenticated browser, exercise the same private API as the UI.
+     // Round-one data comes from the completed seven-section browser journey;
+     // later round cards are synthetic fixtures, not a quality test of ideas.
+     const before=(await storedRecord()).body.record.record;
+     assert(before.progress.stage===5&&before.progress.ideaIds.length>0,'Initial round is not ready for completion');
+     async function saveFixture(record){
+      return page.evaluate(async record=>{const r=await fetch('/api/discovery',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});return {status:r.status,body:await r.json()};},record);
+     }
+     async function complete(round,requestKey,goal,feedback){
+      return page.evaluate(async payload=>{const r=await fetch('/api/discovery/rounds/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});return {status:r.status,body:await r.json()};},{round,requestKey,goal,feedback});
+     }
+     for(let n=1;n<=5;n++){
+      let current=(await storedRecord()).body.record.record;
+      assert.equal(current.round,n,'Server active round was not restored');
+      const ids=n===1?current.progress.ideaIds:['dbd-synthetic-'+receipt+'-'+n];
+      const fixture={...current,reactions:{...current.reactions,[ids[0]]:'CURIOUS'},progress:{...current.progress,stage:5,round:n,quickQuestion:4,ideaIds:ids}};
+      const saved=await saveFixture(fixture);
+      assert(saved.status===200&&saved.body.saved===true,'Round fixture save failed: '+saved.status);
+      const requestKey=randomUUID(),goal=n===5?'finish':n>=3?'refine':'continue',feedback=n>=3?'Fictional follow-up feedback':'';
+      if(n===3){
+       const withoutFeedback=await complete(n,randomUUID(),'continue','');
+       assert(withoutFeedback.status===409&&withoutFeedback.body.code==='REFINEMENT_FEEDBACK_REQUIRED','Fourth round improperly authorized');
+      }
+      if(n===5){
+       const sixth=await complete(n,randomUUID(),'refine','Fictional extra round');
+       assert(sixth.status===409&&sixth.body.code==='ALLOWANCE_EXHAUSTED','Sixth round was not denied');
+      }
+      const result=await complete(n,requestKey,goal,feedback);
+      assert(result.status===200&&result.body.status===(n===5?'FINISHED':'ADVANCED'),'Paid round '+n+' completion failed: '+result.status+' '+JSON.stringify(result.body));
+      const repeated=await complete(n,requestKey,goal,feedback);
+      assert(repeated.status===200&&repeated.body.status==='ALREADY_RECORDED','Duplicate round completion was not idempotent');
+     }
+     const ledger=await req('/rest/v1/discovery_participations?select=user_id,initial_rounds_completed,refinement_rounds_completed,finished_at',pub,auth.data.access_token);
+     assert(ledger.ok&&ledger.data.length===1&&ledger.data[0].user_id===u.id&&ledger.data[0].initial_rounds_completed===3&&ledger.data[0].refinement_rounds_completed===2&&ledger.data[0].finished_at,'Owned participation totals invalid');
+     const events=await req('/rest/v1/discovery_round_completions?select=user_id,ordinal',pub,auth.data.access_token);
+     assert(events.ok&&events.data.length===5&&events.data.every(x=>x.user_id===u.id),'Completion history access or count invalid');
+     const otherEvents=await req('/rest/v1/discovery_round_completions?select=ordinal&user_id=eq.'+other.id,pub,auth.data.access_token);
+     assert(otherEvents.ok&&otherEvents.data.length===0,'Other customer completion history exposed');
+     const another=await complete(5,randomUUID(),'finish','Fictional extra round');
+     assert(another.status===409&&another.body.code==='DISCOVERY_FINISHED','Completed participation re-opened');
+     console.log(entitlement+': synthetic entitlement only, signed-in private API completed five rounds, replay safe, cross-customer ledger blocked, final PDF still correctly locked');
+
     }
     if(viewport.width===1440){
      // With fulfillment deliberately disabled, verify correct test price
