@@ -165,14 +165,21 @@ try{
      assert(JSON.stringify(afterEdits).includes('Fictional preference: '+u.signal),'Map edit not saved');
      const disclosure=page.locator('details.field-opportunity-list');
      await disclosure.locator(':scope > summary').click();
-     const direction=await disclosure.locator('.field-columns section:first-child article h3').first().innerText();
+     const direction=(await disclosure.locator('.field-columns section:first-child article h3').first().textContent()).trim();
      const tracked=disclosure.locator('.field-columns section:first-child article').filter({has:page.getByRole('heading',{name:direction,exact:true})});
-     await tracked.getByRole('button',{name:'KEEP IN MY FIELD'}).click();
-     await status.getByText('Saved securely',{exact:true}).waitFor();
-     assert.equal((await storedRecord()).body.record.record.fieldActions[direction],'KEEP IN MY FIELD');
-     await tracked.getByRole('button',{name:'THAT DOESN’T FEEL RIGHT'}).click();
-     await status.getByText('Saved securely',{exact:true}).waitFor();
-     assert.equal((await storedRecord()).body.record.record.fieldActions[direction],'THAT DOESN’T FEEL RIGHT');
+     async function chooseFieldAction(action){
+      const pending=page.waitForResponse(r=>{
+       if(new URL(r.url()).origin!==preview||new URL(r.url()).pathname!=='/api/discovery'||r.request().method()!=='PUT')return false;
+       try{return r.request().postDataJSON().fieldActions?.[direction]===action;}catch{return false;}
+      },{timeout:30000});
+      await tracked.getByRole('button',{name:action}).click();
+      const r=await pending;
+      assert(r.ok()&&(await r.json()).saved===true,'Field action was not acknowledged: '+action+' '+r.status());
+      await status.getByText('Saved securely',{exact:true}).waitFor();
+      assert.equal((await storedRecord()).body.record.record.fieldActions[direction],action);
+     }
+     await chooseFieldAction('KEEP IN MY FIELD');
+     await chooseFieldAction('THAT DOESN’T FEEL RIGHT');
      await page.goto(preview+'/dashboard/field');
      const discarded=page.locator('.discard-column .field-card').filter({has:page.getByRole('heading',{name:direction,exact:true})});
      await discarded.waitFor();
