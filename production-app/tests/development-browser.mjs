@@ -136,7 +136,14 @@ try{
      await page.getByRole('button',{name:/Previous idea/}).click();
      assert.equal(await idea.innerText(),first,'Previous idea did not restore the previous direction');
      await page.getByRole('button',{name:/Continue to my Discovery findings/}).click();
-     for(let i=0;i<4;i++){await page.locator('.quick-answers button').first().click();}
+     for(let i=0;i<4;i++){
+      const question=page.locator('.quick-layer h1');
+      await question.waitFor();
+      const previous=await question.innerText();
+      await page.locator('.quick-answers button').first().click();
+      if(i<3)await page.waitForFunction(previous=>document.querySelector('.quick-layer h1')?.textContent?.trim()!==previous.trim()&&!!document.querySelector('.quick-layer h1'),previous);
+     }
+     await page.locator('#discovery-signals').waitFor();
      for(const id of ['discovery-guide','discovery-signals','discovery-profile','discovery-raw-material','discovery-map','discovery-field','discovery-next']){
       assert.equal(await page.locator('#'+id).count(),1,'Discovery section missing: '+id);
      }
