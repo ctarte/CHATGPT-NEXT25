@@ -1,0 +1,145 @@
+name: Development interactive Stripe acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/checkout-entitlements-blueprint-review
+    paths:
+      - '.github/workflows/development-stripe-interactive.yml'
+permissions:
+  contents: read
+concurrency:
+  group: dbd-interactive-sandbox-checkout
+  cancel-in-progress: false
+jobs:
+  interactive:
+    if: github.ref == 'refs/heads/work/checkout-entitlements-blueprint-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      DBD_PREVIEW_URL: https://chatgpt-next-25-kkgm0b2gi-ct-next-25.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2
+        working-directory: production-app
+      - run: npx playwright install --with-deps chromium
+        working-directory: production-app
+      - name: Create and monitor genuine sandbox Checkout sessions
+        working-directory: production-app
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {randomUUID} from 'node:crypto';
+          import {chromium} from 'playwright';
+          const base='https://gkscvibcubqkzehvxmjn.supabase.co';
+          const pub='sb_publishable_LSt44gaKTH8OT5kYWv_2dg_wHsNsmuN';
+          const secret=process.env.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY;
+          const preview=process.env.DBD_PREVIEW_URL;
+          const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+          assert(secret?.startsWith('sb_secret_')&&bypass&&preview==='https://chatgpt-next-25-kkgm0b2gi-ct-next-25.vercel.app','Missing isolated credentials');
+          async function req(path,key,token,method='GET',body){
+           const r=await fetch(base+path,{method,headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',Prefer:'return=representation'},...(body?{body:JSON.stringify(body)}:{})});
+           return {status:r.status,ok:r.ok,data:await r.json().catch(()=>null)};
+          }
+          const browser=await chromium.launch();
+          const users=[];
+          const rows=[];
+          let successful=false;
+          try{
+           for(const [name,tier,amount] of [['Elena Mitchell','DISCOVERY',59500],['Robert Hayes','OPPORTUNITY_INTELLIGENCE',99500]]){
+            const email='dbd-interactive-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
+            const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,user_metadata:{full_name:name}});
+            assert(created.ok&&created.data?.id,'Fictional account creation failed: '+created.status);
+            const u={id:created.data.id,email,password,tier,amount};
+            users.push(u);
+            const context=await browser.newContext();
+            try{
+             await context.route('**/*',async route=>{
+              const request=route.request(),url=new URL(request.url());
+              if(url.origin===preview)await route.continue({headers:{...request.headers(),'x-vercel-protection-bypass':bypass}});
+              else if(url.origin===base||['GET','HEAD','OPTIONS'].includes(request.method()))await route.continue();
+              else await route.abort();
+             });
+             const page=await context.newPage();
+             await page.goto(preview+'/auth/sign-in');
+             const form=page.locator('form.signin-form').filter({has:page.getByRole('button',{name:'Sign in securely'})});
+             await form.getByLabel('Email address',{exact:true}).fill(email);
+             await form.getByLabel('Password',{exact:true}).fill(password);
+             await page.getByRole('button',{name:'Sign in securely'}).click();
+             await page.waitForURL(preview+'/dashboard',{timeout:30000});
+             const paidBanner=page.getByText(/^(FOUNDING CLIENT ACCESS|DISCOVERY ACCESS|DISCOVERY \+ OPPORTUNITY INTELLIGENCE ACCESS)$/);
+             assert.equal(await paidBanner.count(),0,'New user already has access');
+             await page.goto(preview+'/dashboard?checkout=returned');
+             assert.equal(await paidBanner.count(),0,'Return alone granted access');
+             const checkout=await page.evaluate(async tier=>{
+              const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier})});
+              return {status:r.status,body:await r.json()};
+             },tier);
+             assert(checkout.status===200,'Sandbox checkout failed: '+checkout.status+' '+checkout.body.code);
+             const url=new URL(checkout.body.checkoutUrl);
+             const sessionId=url.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];
+             assert(url.origin==='https://checkout.stripe.com'&&sessionId,'Refusing non-test Checkout');
+             async function state(){
+              return page.evaluate(async sessionId=>{
+               const r=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});
+               return {status:r.status,body:await r.json()};
+              },sessionId);
+             }
+             const initial=await state();
+             assert(initial.status===200&&initial.body.paymentStatus==='unpaid'&&initial.body.checkoutStatus==='open'&&initial.body.amount===amount,'Initial actual Stripe session failed validation');
+             // The repo is public. Do not log payment URLs or credentials.
+             // The existing Development-only synthetic_runs table has RLS, no
+             // public policies, and no grants for anon/authenticated.
+             const result=await req('/rest/v1/synthetic_runs',secret,null,'POST',{
+              scenario:'DBD_INTERACTIVE_STRIPE_'+tier,environment:'development',status:'awaiting_sandbox_payment',
+              evidence:{checkout_url:url.toString(),user_id:u.id,tier,amount,run_id:process.env.GITHUB_RUN_ID}
+             });
+             assert(result.ok&&result.data?.[0]?.id,'Private interactive test handoff failed: '+result.status);
+             rows.push(result.data[0].id);
+             console.log(tier+': real app created validated test checkout; awaiting interactive browser; test URL held in private Development table');
+             const deadline=Date.now()+12*60*1000;
+             let last='',record=null;
+             while(Date.now()<deadline){
+              const current=await state();
+              const code=current.status===200?current.body.checkoutStatus+'/'+current.body.paymentStatus:'HTTP '+current.status;
+              if(code!==last){last=code;console.log(tier+': Stripe state '+code);}
+              const grant=await req('/rest/v1/purchase_entitlements?user_id=eq.'+u.id+'&select=user_id,entitlement,stripe_session_id,payment_status',secret,null);
+              assert(grant.ok,'Development entitlement lookup failed');
+              if(current.status===200&&current.body.paymentStatus==='paid'){
+               record=grant.data.find(x=>x.stripe_session_id===sessionId);
+               if(record){
+                assert(grant.data.length===1&&record.entitlement===tier&&record.user_id===u.id&&record.payment_status==='paid','Incorrect or duplicate grant');
+                break;
+               }
+              }
+              await new Promise(r=>setTimeout(r,3000));
+             }
+             assert(record,'Interactive Checkout not verified before timeout; last Stripe state: '+last);
+             await page.goto(preview+'/dashboard');
+             await paidBanner.waitFor({timeout:20000});
+             const auth=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email,password});
+             assert(auth.ok&&auth.data?.access_token,'Could not verify customer session');
+             const visible=await req('/rest/v1/purchase_entitlements?select=user_id,entitlement',pub,auth.data.access_token);
+             assert(visible.ok&&visible.data.length===1&&visible.data[0].user_id===u.id&&visible.data[0].entitlement===tier,'Customer entitlement isolation failed');
+             const delivery=await page.evaluate(async()=>{const r=await fetch('/api/blueprint-delivery',{cache:'no-store'});return {status:r.status,body:await r.json()};});
+             assert(delivery.status===200&&delivery.body.status==='IN_PROGRESS'&&delivery.body.downloadAvailable===false,'Unapproved final Blueprint unexpectedly downloadable');
+             const update=await req('/rest/v1/synthetic_runs?id=eq.'+rows.at(-1),secret,null,'PATCH',{status:'passed',evidence:{tier,amount,verified_payment:true,verified_entitlement:true,confirmed_own_access:true},completed_at:new Date().toISOString()});
+             assert(update.ok,'Unable to remove temporary checkout URL');
+             console.log('PASS '+tier+': real Stripe sandbox payment, signed webhook, one purchase, authenticated access and Blueprint approval lock');
+            }finally{await context.close();}
+           }
+           successful=true;
+          }finally{
+           await browser.close();
+           const removed=await Promise.all(users.map(u=>req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE')));
+           const cleared=await Promise.all(rows.map(id=>req('/rest/v1/synthetic_runs?id=eq.'+id,secret,null,'DELETE')));
+           assert(removed.every(r=>r.ok)&&cleared.every(r=>r.ok),'Fictional account or temporary handoff cleanup failed');
+           console.log('Fictional accounts and temporary handoff rows removed; result='+String(successful));
+          }
+          NODE
