@@ -159,9 +159,14 @@ begin
   from public.discovery_round_completions c,lateral jsonb_array_elements(c.reaction_snapshot->'progress'->'ideaIds') idea
   where c.participation_id=participation.id;
  next_record=jsonb_set(draft.record,'{round}',to_jsonb(p_round+1),false);
+ if p_goal='refine' and length(btrim(coalesce(p_feedback,'')))>0 then
+  next_record=jsonb_set(next_record,'{knowledge}',
+   (case when jsonb_typeof(next_record->'knowledge')='object' then next_record->'knowledge' else '{}'::jsonb end)||jsonb_build_object('roundFeedback'||p_round,p_feedback),true);
+ end if;
  next_record=jsonb_set(next_record,'{progress}',
   jsonb_build_object('stage',4,'index',0,'round',p_round+1,'quickQuestion',4,
-   'ideaIds','[]'::jsonb,'completedIdeaIds',completed_idea_ids),false);
+   'ideaIds','[]'::jsonb,'completedIdeaIds',completed_idea_ids,
+   'reentry',coalesce(draft.record->'progress'->>'reentry','')),false);
  update public.discovery_records set record=next_record,updated_at=now() where user_id=p_user_id;
  return jsonb_build_object('status','ADVANCED','record',next_record);
 end;
