@@ -91,7 +91,7 @@ try{
     return null;
    }
    function safeDiagnostic(str){return String(str||'').replace(/cs_test_[A-Za-z0-9]+/g,'cs_test_[redacted]').replace(/dbd-[A-Za-z0-9-]+@example\.com/g,'fictional@example.com').slice(0,600);}
-   const selectors='#cardNumber,input[autocomplete="cc-number"],input[name="cardNumber"],input[name="cardnumber"],input[placeholder*="1234"]';
+   const selectors='#payment-numberInput,#cardNumber,input[autocomplete="cc-number"],input[name="cardNumber"],input[name="cardnumber"],input[placeholder*="1234"]';
    let number=await field(selectors,5000);
    if(!number){
     for(const frame of page.frames()){
@@ -108,21 +108,26 @@ try{
     }
     throw new Error('Visible Stripe card input not found; no payment submitted');
    }
+   // The current hosted form defaults to optional Link enrollment, which
+   // requires a phone number. These are fictional guest-card test customers:
+   // do not create a wallet account or retain any payment information.
+   const saveInfo=await field('#payment-linkOptInInput,input[name="linkOptIn"],input[type="checkbox"][id*="linkOptIn"]',2000);
+   if(saveInfo)await saveInfo.uncheck();
    // Confirm amount before supplying exclusively fictitious Stripe test card details.
    const amountText=u.amount===59500?'$595.00':'$995.00';
    const amountVisible=await page.getByText(amountText,{exact:true}).first().isVisible().catch(()=>false);
    assert(amountVisible,'Checkout price mismatch: '+u.tier);
    await number.fill('4242424242424242');
-   const expiry=await field('#cardExpiry,input[autocomplete="cc-exp"],input[name="cardExpiry"],input[name="exp-date"],input[placeholder*="MM / YY"]',10000);
-   const cvc=await field('#cardCvc,input[autocomplete="cc-csc"],input[name="cardCvc"],input[name="cvc"],input[placeholder="CVC"]',10000);
+   const expiry=await field('#payment-expiryInput,#cardExpiry,input[autocomplete="cc-exp"],input[name="cardExpiry"],input[name="exp-date"],input[placeholder*="MM / YY"]',10000);
+   const cvc=await field('#payment-cvcInput,#cardCvc,input[autocomplete="cc-csc"],input[name="cardCvc"],input[name="cvc"],input[placeholder="CVC"]',10000);
    assert(expiry&&cvc,'Card expiry or CVC field not visible');
    await expiry.fill('1230');
    await cvc.fill('123');
-   const cardName=await field('#billingName,input[autocomplete="cc-name"],input[name="billingName"]',3000);
+   const cardName=await field('#payment-nameInput,#billingName,input[autocomplete="cc-name"],input[name="billingName"]',3000);
    if(cardName)await cardName.fill(u.name);
-   const country=await field('#billingCountry,select[autocomplete="country"]',1000);
+   const country=await field('#payment-countryInput,#billingCountry,select[autocomplete="country"]',1000);
    if(country)await country.selectOption('US');
-   const zip=await field('#billingPostalCode,input[autocomplete="postal-code"]',3000);
+   const zip=await field('#payment-postalCodeInput,#billingPostalCode,input[autocomplete="postal-code"]',3000);
    if(zip)await zip.fill('06450');
    const emailField=await field('#email,input[autocomplete="email"]',1000);
    if(emailField&&!(await emailField.inputValue()))await emailField.fill(u.email);
