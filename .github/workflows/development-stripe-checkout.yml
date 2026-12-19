@@ -5,7 +5,6 @@ on:
     branches:
       - work/checkout-entitlements-blueprint-review
     paths:
-      - '.github/workflows/development-stripe-checkout.yml'
       - 'production-app/tests/development-stripe-checkout.mjs'
 permissions:
   contents: read
@@ -20,8 +19,8 @@ jobs:
     env:
       DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      DBD_PREVIEW_URL: https://chatgpt-next-25-nirw4ymal-ct-next-25.vercel.app
-      DBD_EXPECTED_APP_COMMIT: 0e59540debff6b5e643bc8ad36c18a8ead502558
+      DBD_PREVIEW_URL: https://chatgpt-next-25-kkgm0b2gi-ct-next-25.vercel.app
+      DBD_EXPECTED_APP_COMMIT: daa92e1a117e62286d17606125deb4b6044b6d69
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
