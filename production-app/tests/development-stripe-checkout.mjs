@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright';
+// ONLY the isolated Development database and Stripe host test sessions.
+const base='https://gkscvibcubqkzehvxmjn.supabase.co';
+const pub='sb_publishable_LSt44gaKTH8OT5kYWv_2dg_wHsNsmuN';
+const secret=process.env.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY;
+const preview=process.env.DBD_PREVIEW_URL;
+const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const endpoint='https://chatgpt-next-25-git-work-checkout-entitlement-ee06eb-ct-next-25.vercel.app';
+assert(secret?.startsWith('sb_secret_')&&bypass,'Missing isolated Development credentials');
+assert(/^https:\/\/chatgpt-next-25-[a-z0-9]+-ct-next-25\.vercel\.app$/.test(preview||''),'Expected pinned Development deployment');
+async function req(path,key,token,method='GET',body){
+ const r=await fetch(base+path,{method,headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',Prefer:'return=representation'},...(body?{body:JSON.stringify(body)}:{})});
+ return {status:r.status,ok:r.ok,data:await r.json().catch(()=>null)};
+}
+async function poll(fn,ms=120000){
+ const stop=Date.now()+ms;
+ do{const result=await fn();if(result)return result;await new Promise(r=>setTimeout(r,2000));}while(Date.now()<stop);
+ throw new Error('Timed out waiting for verified sandbox webhook fulfillment');
+}
+const users=[];
+const browser=await chromium.launch();
+try{
+ const missing=await fetch(endpoint+'/api/webhooks/stripe?x-vercel-protection-bypass='+encodeURIComponent(bypass),{method:'POST',body:'{}',redirect:'manual'});
+ assert.equal(missing.status,400,'Development webhook is not reachable or does not enforce signatures');
+ assert.equal(await missing.text(),'Missing signature','Development webhook did not respond with expected signature rejection');
+ console.log('PASS: sandbox webhook route reachable; unsigned request rejected');
+ for(const [name,tier,amount] of [['Elena Mitchell','DISCOVERY',59500],['Robert Hayes','OPPORTUNITY_INTELLIGENCE',99500]]){
+  const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
+  const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,user_metadata:{full_name:name}});
+  assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
+  users.push({id:created.data.id,email,password,name,tier,amount});
+ }
+ for(const u of users){
+  const context=await browser.newContext({viewport:{width:1440,height:900}});
+  try{
+   await context.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin===preview){await route.continue({headers:{...request.headers(),'x-vercel-protection-bypass':bypass}});}
+    else if(url.origin===base||url.hostname==='stripe.com'||url.hostname.endsWith('.stripe.com')||url.hostname==='link.com'||url.hostname.endsWith('.link.com')||['GET','HEAD','OPTIONS'].includes(request.method()))await route.continue();
+    else await route.abort();
+   });
+   const page=await context.newPage();
+   await page.goto(preview+'/auth/sign-in');
+   let form=page.locator('form.signin-form').filter({has:page.getByRole('button',{name:'Sign in securely'})});
+   await form.getByLabel('Email address',{exact:true}).fill(u.email);
+   await form.getByLabel('Password',{exact:true}).fill(u.password);
+   await page.getByRole('button',{name:'Sign in securely'}).click();
+   await page.waitForURL(preview+'/dashboard',{timeout:30000});
+   const paidBanner=page.getByText(/^(FOUNDING CLIENT ACCESS|DISCOVERY ACCESS|DISCOVERY \+ OPPORTUNITY INTELLIGENCE ACCESS)$/);
+   async function ownEntitlements(){
+    const a=await req('/rest/v1/purchase_entitlements?user_id=eq.'+u.id+'&select=user_id,entitlement,stripe_session_id,payment_status,price_id',secret,null);
+    assert(a.ok,'Entitlement lookup failed: '+a.status);return a.data;
+   }
+   assert.equal((await ownEntitlements()).length,0,'New fictional account already has entitlement');
+   await page.goto(preview+'/dashboard?checkout=returned');
+   assert.equal(await paidBanner.count(),0,'Return URL alone unlocked access');
+   const checkout=await page.evaluate(async tier=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier})});return {status:r.status,body:await r.json()};},u.tier);
+   assert(checkout.status===200,'Sandbox checkout creation failed: '+checkout.status+' '+checkout.body.code);
+   const url=new URL(checkout.body.checkoutUrl);
+   assert(url.origin==='https://checkout.stripe.com'&&url.pathname.includes('cs_test_'),'Refused non-test or unrecognized Checkout session');
+   const sessionId=url.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];
+   assert(sessionId,'No test session identifier');
+   console.log(u.tier+': verified cs_test checkout session created');
+   await page.goto(url.toString(),{waitUntil:'domcontentloaded',timeout:60000});
+   assert(page.url().startsWith('https://checkout.stripe.com/'),'Unexpected checkout host');
+   // Stripe-hosted Checkout may offer several methods; select the visible card option.
+   const cardOption=page.getByText('Card',{exact:true}).first();
+   if(await cardOption.isVisible().catch(()=>false))await cardOption.click().catch(()=>{});
+   const number=page.locator('#cardNumber, input[autocomplete="cc-number"]').first();
+   await number.waitFor({timeout:40000});
+   // Confirm amount before supplying exclusively fictitious Stripe test card details.
+   const amountText=u.amount===59500?'$595.00':'$995.00';
+   assert(await page.getByText(amountText,{exact:true}).first().isVisible(),'Checkout price mismatch: '+u.tier);
+   await number.fill('4242424242424242');
+   await page.locator('#cardExpiry,input[autocomplete="cc-exp"]').first().fill('1230');
+   await page.locator('#cardCvc,input[autocomplete="cc-csc"]').first().fill('123');
+   const cardName=page.locator('#billingName, input[autocomplete="cc-name"]').first();
+   if(await cardName.isVisible().catch(()=>false))await cardName.fill(u.name);
+   const country=page.locator('#billingCountry,select[autocomplete="country"]').first();
+   if(await country.isVisible().catch(()=>false))await country.selectOption('US');
+   const zip=page.locator('#billingPostalCode,input[autocomplete="postal-code"]').first();
+   if(await zip.isVisible().catch(()=>false))await zip.fill('06450');
+   const emailField=page.locator('#email,input[autocomplete="email"]').first();
+   if(await emailField.isVisible().catch(()=>false)&&!(await emailField.inputValue()))await emailField.fill(u.email);
+   const submit=page.locator('button[type="submit"]').filter({hasText:/pay/i}).first();
+   await submit.waitFor({timeout:20000});
+   console.log(u.tier+': test amount verified, communicating simulated card payment to Stripe');
+   await submit.click();
+   // Webhook is the authority. Do not write or synthesize an entitlement here.
+   const entitlement=await poll(async()=>{const records=await ownEntitlements();return records.find(x=>x.stripe_session_id===sessionId);});
+   assert(entitlement.payment_status==='paid'&&entitlement.entitlement===u.tier&&entitlement.user_id===u.id,'Wrong verified entitlement');
+   assert.equal((await ownEntitlements()).length,1,'Duplicate fulfillment records');
+   await page.goto(preview+'/dashboard');
+   await paidBanner.waitFor({timeout:30000});
+   const a=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});
+   assert(a.ok&&a.data?.access_token,'Failed to verify fictional signed-in user');
+   const visible=await req('/rest/v1/purchase_entitlements?select=user_id,entitlement',pub,a.data.access_token);
+   assert(visible.ok&&visible.data.length===1&&visible.data[0].user_id===u.id&&visible.data[0].entitlement===u.tier,'Paid customer could not see only own entitlement');
+   const other=users.find(v=>v.id!==u.id);
+   const foreign=await req('/rest/v1/purchase_entitlements?select=entitlement&user_id=eq.'+other.id,pub,a.data.access_token);
+   assert(foreign.ok&&foreign.data.length===0,'Cross-customer paid access exposed');
+   const delivery=await page.evaluate(async()=>{const r=await fetch('/api/blueprint-delivery',{cache:'no-store'});return {status:r.status,body:await r.json()};});
+   assert(delivery.status===200&&delivery.body.status==='IN_PROGRESS'&&delivery.body.downloadAvailable===false,'Final Blueprint released without approval');
+   console.log('PASS '+u.tier+': Stripe sandbox payment, actual signed webhook, one stored purchase, access, customer isolation, unreleased Blueprint lock');
+  }finally{await context.close();}
+ }
+}finally{
+ await browser.close();
+ const cleanup=await Promise.all(users.map(u=>req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE')));
+ assert(cleanup.every(r=>r.ok),'Fictional account cleanup failed');
+ console.log('Fictional Development accounts cleaned; Stripe sandbox payment events retained as test audit evidence.');
+}
