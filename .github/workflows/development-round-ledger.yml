@@ -1,0 +1,38 @@
+name: Development round ledger SQL (disposable Postgres)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/checkout-entitlements-blueprint-review
+    paths:
+      - 'production-app/docs/sql/discovery-round-ledger.DRAFT.sql'
+      - 'production-app/supabase/tests/round-ledger-disposable.sql'
+      - '.github/workflows/development-round-ledger.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    if: github.ref == 'refs/heads/work/checkout-entitlements-blueprint-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ephemeral-ci-only
+          POSTGRES_DB: dbd_round_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dbd_round_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify proposed ledger on disposable database
+        env:
+          PGPASSWORD: ephemeral-ci-only
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=dbd_round_test --file=production-app/supabase/tests/round-ledger-disposable.sql
