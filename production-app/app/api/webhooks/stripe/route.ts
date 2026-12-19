@@ -10,27 +10,32 @@ function adminClient(){
  return createAdminClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
 }
 
+function report(outcome:string,status:number,message:string){
+ if(process.env.VERCEL_ENV==="preview")console.info("dbd_sandbox_webhook",{outcome,status});
+ return new Response(message,{status});
+}
+
 export async function POST(req:Request){
  const sig=req.headers.get("stripe-signature");
- if(!sig)return new Response("Missing signature",{status:400});
+ if(!sig)return report("signature_missing",400,"Missing signature");
  let e:ReturnType<typeof serverEnv>;
- try{e=serverEnv()}catch{return new Response("Webhook not configured",{status:503})}
+ try{e=serverEnv()}catch{return report("configuration_missing",503,"Webhook not configured")}
  const stripe=new Stripe(e.stripeSecret);
  let event:Stripe.Event;
  try{event=stripe.webhooks.constructEvent(await req.text(),sig,e.stripeWebhook)}
- catch{return new Response("Invalid signature",{status:400})}
- if(event.livemode)return new Response("Live events prohibited in Development",{status:403});
- if(event.type!=="checkout.session.completed"&&event.type!=="checkout.session.async_payment_succeeded")return new Response("ok");
+ catch{return report("signature_invalid",400,"Invalid signature")}
+ if(event.livemode)return report("live_event_refused",403,"Live events prohibited in Development");
+ if(event.type!=="checkout.session.completed"&&event.type!=="checkout.session.async_payment_succeeded")return report("event_not_fulfillable",200,"ok");
  // The separate Development database is enforced by adminClient. Keep this
  // additional gate closed until sandbox webhook delivery is configured.
  if(process.env.VERCEL_ENV==="preview"&&process.env.NEXT25_ALLOW_PREVIEW_ENTITLEMENT_WRITES!=="true")
-  return new Response("Preview entitlement persistence is disabled until test data is isolated",{status:503});
+  return report("fulfillment_disabled",503,"Preview entitlement persistence is disabled until test data is isolated");
 
  const session=event.data.object as Stripe.Checkout.Session;
  const userId=session.client_reference_id;
- if(!userId||session.metadata?.user_id!==userId)return new Response("Invalid customer reference",{status:400});
- if(session.livemode||!session.id.startsWith("cs_test_")||session.mode!=="payment")return new Response("Unexpected Checkout session",{status:400});
- if(session.payment_status!=="paid")return new Response("Payment not complete; access not granted",{status:200});
+ if(!userId||session.metadata?.user_id!==userId)return report("customer_reference_invalid",400,"Invalid customer reference");
+ if(session.livemode||!session.id.startsWith("cs_test_")||session.mode!=="payment")return report("session_invalid",400,"Unexpected Checkout session");
+ if(session.payment_status!=="paid")return report("payment_not_complete",200,"Payment not complete; access not granted");
 
  const tier=session.metadata?.purchase_tier;
  const prices=configuredTierPrices();
@@ -40,30 +45,30 @@ export async function POST(req:Request){
  if(tier&&supported.includes(tier as CheckoutTier)){
   const selected=tier as CheckoutTier;
   const configured=prices[selected];
-  if(!configured||session.metadata?.expected_price_id!==configured)return new Response("Unexpected product",{status:400});
-  if(session.currency!=="usd"||session.amount_total!==checkoutAmounts[selected])return new Response("Unexpected purchase amount",{status:400});
+  if(!configured||session.metadata?.expected_price_id!==configured)return report("product_mismatch",400,"Unexpected product");
+  if(session.currency!=="usd"||session.amount_total!==checkoutAmounts[selected])return report("amount_mismatch",400,"Unexpected purchase amount");
   entitlement=selected;
   priceId=configured;
  }else if(!tier&&session.metadata?.expected_price_id===e.priceId){
   // Preserve verified checkout sessions created before tiered checkout was introduced.
   entitlement="FOUNDING_CLIENT";
   priceId=e.priceId;
- }else return new Response("Unknown purchase type",{status:400});
+ }else return report("purchase_type_unknown",400,"Unknown purchase type");
 
  let verified=false;
  try{
   const items=await stripe.checkout.sessions.listLineItems(session.id,{limit:10});
   verified=items.data.length===1&&items.data[0].price?.id===priceId&&items.data[0].quantity===1;
- }catch{return new Response("Unable to verify purchase",{status:500})}
- if(!verified)return new Response("Unexpected purchase",{status:400});
+ }catch{return report("line_item_lookup_failed",500,"Unable to verify purchase")}
+ if(!verified)return report("line_items_mismatch",400,"Unexpected purchase");
 
  try{
   const db=adminClient();
   if(entitlement==="OPPORTUNITY_INTELLIGENCE_UPGRADE"){
    const {data:prior,error:lookupError}=await db.from("purchase_entitlements")
     .select("id").eq("user_id",userId).eq("payment_status","paid").eq("entitlement","DISCOVERY").limit(1).maybeSingle();
-   if(lookupError)return new Response("Unable to verify upgrade eligibility",{status:500});
-   if(!prior)return new Response("Upgrade requires Discovery",{status:400});
+   if(lookupError)return report("upgrade_lookup_failed",500,"Unable to verify upgrade eligibility");
+   if(!prior)return report("upgrade_ineligible",400,"Upgrade requires Discovery");
   }
   const {error}=await db.from("purchase_entitlements").upsert({
    user_id:userId,
@@ -81,7 +86,7 @@ export async function POST(req:Request){
   const status=diagnostic&&typeof diagnostic.status==="number"&&Number.isInteger(diagnostic.status)?diagnostic.status:null;
   const kind=diagnostic&&typeof diagnostic.name==="string"&&/^[A-Za-z]{1,40}$/.test(diagnostic.name)?diagnostic.name:"unknown";
   console.error("Stripe purchase persistence failed",{code,status,kind});
-  return new Response("Unable to record purchase",{status:500});
+  return report("persistence_failed",500,"Unable to record purchase");
  }
- return new Response("ok");
+ return report("verified_purchase_recorded_or_already_present",200,"ok");
 }
