@@ -20,7 +20,7 @@ async function req(path,key,token,method='GET',body){
 async function makeUser(name,role,tier){
  const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
  const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,
-  user_metadata:{full_name:name,dbd_blueprint_role:'admin'},...(role?{app_metadata:{dbd_blueprint_role:role}}:{})});
+  user_metadata:{full_name:name,dbd_blueprint_role:'admin',dbd_payment_role:'admin'},app_metadata:{...(role?{dbd_blueprint_role:role}:{}),...(role==='admin'?{dbd_payment_role:'admin'}:{}),...(tier?{dbd_test_fixture:true}:{})}});
  assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
  const u={id:created.data.id,email,password,name,tier};users.push(u);
  // Fixture only: this workflow tests delivery, not Stripe. Actual sandbox
@@ -55,6 +55,7 @@ async function api(page,path,method='GET',body){
    body:ct.includes('application/pdf')?Array.from(new Uint8Array(await r.arrayBuffer())):await r.json().catch(()=>null)};
  },{path,method,body});
 }
+function canonical(v){if(v===null||typeof v!=='object')return JSON.stringify(v)??'null';if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}'}
 const testMarkerA='Fictional Elena workshop evidence',testMarkerB='Fictional Robert research evidence';
 async function prepare(u,page,marker){
  const title=marker+' direction',idea='fixture-'+randomUUID();
@@ -64,13 +65,35 @@ async function prepare(u,page,marker){
  briefsOpened:[title],experiments:[{possibility:title,test:'Run a small fictional interview pilot',learning:['Understand customer needs'],time:'14 days',status:'PLANNED'}],
  progress:{stage:5,index:0,round:1,quickQuestion:4,ideaIds:[idea]}};
  if(u.tier==='OPPORTUNITY_INTELLIGENCE'){
-  record.evidenceDossiers={[title]:{opportunity:title,path:'BUSINESS',hypothesis:'Synthetic fixture only',items:[{lens:'MARKET',status:'UNRESOLVED',finding:'Fictional test finding; not real research.',sources:[{label:'Fictional source fixture',url:'https://example.com/fictional',checkedAt:'2026-12-20'}]}]}};
+  record.evidenceDossiers={[title]:{opportunity:title,path:'BOTH',hypothesis:'Untrusted journal evidence',items:[{lens:'MARKET',status:'UNRESOLVED',finding:'FAKE CUSTOMER RESEARCH MUST NOT ENTER PDF',sources:[{label:'FAKE CUSTOMER RESEARCH MUST NOT ENTER PDF',url:'https://example.com/fake',checkedAt:'2026-12-20'}]}]}};
   record.decisionBriefs={[title]:{title,status:'KEEP RESEARCHING',nextStep:'Validate this fictional research example',encouraging:['Fictional interest'],needsProof:['Market demand unverified'],changeOurMind:['No actual demand evidence']}};
  }
  const before=await api(page,'/api/blueprint-delivery','POST',{requestReview:true});assert.equal(before.status,409,'Report could be requested without a completed ledger');
  const saved=await api(page,'/api/discovery','PUT',record);assert.equal(saved.status,200,'Fixture Discovery save failed: '+JSON.stringify(saved.body));
  const completed=await api(page,'/api/discovery/rounds/complete','POST',{round:1,requestKey:randomUUID(),goal:'finish',feedback:''});
  assert.equal(completed.body?.status,'FINISHED','Could not complete fictional Discovery ledger: '+JSON.stringify(completed.body));
+ if(u.tier==='OPPORTUNITY_INTELLIGENCE'){
+  const token=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});assert(token.ok);
+  const rawRecord=await req('/rest/v1/discovery_records?select=record',pub,token.data.access_token);assert(rawRecord.ok&&rawRecord.data.length===1);
+  const tamper=await req('/rest/v1/discovery_records?user_id=eq.'+u.id,pub,token.data.access_token,'PATCH',{record:{...rawRecord.data[0].record,evidenceDossiers:record.evidenceDossiers,decisionBriefs:record.decisionBriefs}});
+  if(tamper.ok)console.log('Direct customer journal remains editable; unverified evidence must be ignored.');
+  const fakeReport=await api(page,'/api/blueprint-delivery','POST',{requestReview:true});
+  assert.equal(fakeReport.status,409,'Customer-editable research could qualify for premium PDF');
+  const privateRead=await req('/rest/v1/dbd_opportunity_research_results?select=result',pub,token.data.access_token);assert(!privateRead.ok,'Customer could view private research store directly');
+  const privateWrite=await req('/rest/v1/dbd_opportunity_research_results',pub,token.data.access_token,'POST',{user_id:u.id});assert(!privateWrite.ok,'Customer could write trusted research evidence');
+  const unknown=await api(page,'/api/opportunity-intelligence','POST',{opportunity:'A direction not retained',path:'BOTH'});assert.equal(unknown.status,409,'Unretained research direction was accepted');
+  const fixtureCall=await api(page,'/api/opportunity-intelligence','POST',{opportunity:title,path:'BOTH'});assert.equal(fixtureCall.status,503,'Fictional accounts must not call external research services');
+  const deniedLease=await req('/rest/v1/rpc/dbd_claim_opportunity_research',pub,token.data.access_token,'POST',{p_user_id:u.id,p_request_id:randomUUID()});assert(!deniedLease.ok,'Customer could claim server-only research service');
+  const leased=await Promise.all([1,2].map(()=>req('/rest/v1/rpc/dbd_claim_opportunity_research',secret,null,'POST',{p_user_id:u.id,p_request_id:randomUUID()})));
+  assert(leased.every(x=>x.ok)&&leased.map(x=>x.data).sort().join(',')==='BUSY,CLAIMED','Concurrent research requests were not serialized');
+  const dossier={opportunity:title,path:'BOTH',hypothesis:'Synthetic QA fixture only',items:[{lens:'MARKET',scope:'SHARED',question:'Fictional evidence question',whyItMatters:'Fictional test',status:'UNRESOLVED',finding:'Fictional test finding; not real research.',sources:[{label:'Fictional source fixture',url:'https://example.com/fictional',checkedAt:'2026-12-20',authority:'MARKET_SIGNAL',basis:'DIRECT',supports:'CONTEXT'}]}]};
+  const readiness={opportunity:title,dimensions:[],commitment:'EXPLORE',headline:'Synthetic research readiness',explanation:'Fictional fixture only.',unresolved:['No actual market evidence'],researchConfidence:'INSUFFICIENT_EVIDENCE',researchLanguage:'Fictional test only.',hardConstraints:[]};
+  const decisionBrief={eyebrow:'FICTIONAL QA FIXTURE',title,thesis:'Fictional test only',status:'KEEP RESEARCHING',nextStep:'Validate this fictional research example',encouraging:['Fictional interest'],needsProof:['Market demand unverified'],changeOurMind:['No actual demand evidence'],footer:'Fictional fixture only'};
+  const result={dossier,readiness,decisionBrief};
+  const trusted=await req('/rest/v1/dbd_opportunity_research_results',secret,null,'POST',{user_id:u.id,opportunity:title,path:'BOTH',provider:'DEVELOPMENT_FIXTURE',result,result_checksum:createHash('sha256').update(canonical(result)).digest('hex')});assert(trusted.ok,'Private server-only research fixture insertion failed: '+trusted.status);
+  const refresh=await api(page,'/api/discovery');assert.equal(refresh.status,200);assert(JSON.stringify(refresh.body).includes('Fictional source fixture')&&!JSON.stringify(refresh.body).includes('FAKE CUSTOMER RESEARCH MUST NOT ENTER PDF'),'Journal overlay did not use private trusted source');
+  console.log('PASS: client research spoof rejected, retained-direction gate, private evidence store, server-only concurrent research lease and trusted fixture overlay');
+ }
  const status=await api(page,'/api/blueprint-delivery');assert(status.status===200&&status.body.requestAvailable&&!status.body.downloadAvailable,'Readiness and unreleased status wrong: '+JSON.stringify(status.body));
  const request=await api(page,'/api/blueprint-delivery','POST',{requestReview:true});
  assert.equal(request.status,201,'Report generation failed: '+JSON.stringify(request.body));assert.equal(request.body.status,'PENDING_REVIEW');
@@ -110,7 +133,7 @@ try{
   const review=await api(pr,'/api/internal/reports/'+id+'/render');
   const result=verifyPDF(review,marker,otherMarker,row.checksum);
   const parsed=await PDFDocument.load(result.bytes);assert(parsed.getPageCount()>0);
-  if(tier==='OPPORTUNITY_INTELLIGENCE')assert(result.extracted.includes('Fictional source fixture'),'Premium evidence source missing');
+  if(tier==='OPPORTUNITY_INTELLIGENCE'){assert(result.extracted.includes('Fictional source fixture'),'Premium evidence source missing');assert(!result.extracted.includes('FAKE CUSTOMER RESEARCH MUST NOT ENTER PDF'),'Untrusted customer evidence entered the PDF');}
   const releasePath='/api/internal/ops/blueprints/'+id+'/release',approvePath='/api/internal/qa/'+id,downloadPath='/api/blueprints/'+id+'/download';
   assert.equal((await api(po,releasePath,'POST',{release:true,checksum:row.checksum})).status,409,'Release without QA allowed');
   assert.equal((await api(pr,approvePath,'POST',{approve:true,checksum:'a'.repeat(64),notes:'Wrong fixture checksum'})).status,409,'Mismatched checksum approved');
@@ -129,13 +152,32 @@ try{
   console.log('PASS '+tier+': personal PDF text and structure, checksum, private review, approval lock, administrator release, customer-only download and responsive delivery link');
  }
  // Security-policy fixture, independent of actual reversal webhook testing.
- const held=await req('/rest/v1/dbd_payment_review_holds',secret,null,'POST',{user_id:a.id,stripe_payment_intent_id:'pi_fixture'+randomUUID().replaceAll('-',''),stripe_event_id:'evt_fixture_'+randomUUID(),reason:'FULL_REFUND'});
+ const reversal={p_user_id:a.id,p_payment_intent_id:'pi_fixture'+randomUUID().replaceAll('-',''),p_event_id:'evt_fixture_'+randomUUID(),p_object_id:'ch_fixture_'+randomUUID(),p_reason:'FULL_REFUND'};
+ const held=await req('/rest/v1/rpc/dbd_record_payment_review_event',secret,null,'POST',reversal);
+ assert.equal(held.data,true,'Fixture reversal event not recorded');
+ const replay=await req('/rest/v1/rpc/dbd_record_payment_review_event',secret,null,'POST',reversal);assert(replay.ok&&replay.data===false,'Signed event replay was not idempotent');
  assert(held.ok,'Could not create fictional review-hold fixture');
  await pa.goto(preview+'/dashboard');await pa.getByRole('heading',{name:'Your purchase is under review.'}).waitFor({timeout:30000});
  assert.equal((await api(pa,'/api/discovery')).status,403);
  assert.equal((await api(pa,'/api/discovery','PUT',{})).status,403);
  assert.equal((await api(pa,'/api/blueprints/'+ia+'/download')).status,404);
  assert.equal((await api(pa,'/api/blueprint-delivery','POST',{requestReview:true})).status,403);
+ assert.equal((await api(pa,'/api/internal/payment-review')).status,403,'Customer could view payment review queue');
+ assert.equal((await api(pr,'/api/internal/payment-review')).status,403,'Blueprint-only reviewer could view payment review queue');
+ await po.goto(preview+'/internal/payment-review');await po.getByRole('heading',{name:'Payment review',exact:true}).waitFor({timeout:30000});
+ const pq=await api(po,'/api/internal/payment-review');assert.equal(pq.status,200,'Payment administrator queue unavailable');
+ const h=pq.body.holds.find(x=>x.user_id===a.id);assert(h&&!h.mayCheckRestoration&&h.events.length===1,'Expected reviewed payment case unavailable');
+ const decision={userId:a.id,heldAt:h.held_at,eventIds:h.events.map(x=>x.stripe_event_id),decision:'CONFIRM_HOLD',notes:'Fictional administrator verified that the full refund requires continued suspension.',confirm:true};
+ assert.equal((await api(pr,'/api/internal/payment-review','POST',decision)).status,403,'Unauthorized reviewer made payment decision');
+ assert.equal((await api(po,'/api/internal/payment-review','POST',{...decision,decision:'RESTORE_VERIFIED_DISPUTE'})).status,409,'Full refund could be restored');
+ const second=await req('/rest/v1/rpc/dbd_record_payment_review_event',secret,null,'POST',{...reversal,p_event_id:'evt_fixture_'+randomUUID()});assert(second.ok&&second.data===true);
+ assert.equal((await api(po,'/api/internal/payment-review','POST',decision)).status,409,'A stale case decision was accepted after a new event');
+ const updated=await api(po,'/api/internal/payment-review'),uCase=updated.body.holds.find(x=>x.user_id===a.id);
+ const decided=await api(po,'/api/internal/payment-review','POST',{...decision,eventIds:uCase.events.map(x=>x.stripe_event_id)});
+ assert.equal(decided.body.status,'HOLD_CONFIRMED','Payment administrator failed to record reviewed hold');
+ const audit=await req('/rest/v1/dbd_payment_review_decisions?user_id=eq.'+a.id+'&select=decision,notes',secret,null);
+ assert(audit.ok&&audit.data.length===1&&audit.data[0].decision==='CONFIRM_HOLD','Immutable staff decision missing');
+ console.log('PASS: signed reversal event replay blocked; administrator-only payment review; stale case and full-refund restoration rejected; decision audit retained.');
  const lock=await api(pa,'/api/blueprint-delivery');assert.equal(lock.body.status,'PAYMENT_REVIEW_REQUIRED');assert.equal(lock.body.downloadAvailable,false);
  const raw=await req('/rest/v1/discovery_records?select=record',pub,token.data.access_token);assert(raw.ok&&raw.data.length===0,'Held account read saved work directly');
  const rawPurchase=await req('/rest/v1/purchase_entitlements?select=entitlement',pub,token.data.access_token);assert(rawPurchase.ok&&rawPurchase.data.length===0,'Held account read paid entitlement directly');

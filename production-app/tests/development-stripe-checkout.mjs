@@ -254,6 +254,8 @@ try{
    async function verifyReviewHold(reason){
     const held=await poll(async()=>{const r=await req('/rest/v1/dbd_payment_review_holds?user_id=eq.'+u.id+'&select=reason',secret,null);assert(r.ok);return r.data?.[0]?.reason===reason?r.data[0]:null},reason==='FULL_REFUND'?480000:120000);
     assert(held);
+    const reversalEvents=await req('/rest/v1/dbd_payment_review_events?user_id=eq.'+u.id+'&select=reason,stripe_event_id,stripe_payment_intent_id',secret,null);
+    assert(reversalEvents.ok&&reversalEvents.data.some(e=>e.reason===reason),'Signed Stripe reversal was not recorded in the immutable event history');
     await statusPage.reload({waitUntil:'domcontentloaded'});await statusPage.getByRole('heading',{name:'Your purchase is under review.'}).waitFor({timeout:30000});
     const payment=await createCheckout('DISCOVERY');assert.equal(payment.status,403);assert.equal(payment.body.code,'PAYMENT_REVIEW_REQUIRED');
     const status=await statusPage.evaluate(async()=>{const r=await fetch('/api/discovery/access',{cache:'no-store'});return r.json()});assert.equal(status.hasDiscovery,false);assert.equal(status.hasOpportunityIntelligence,false);

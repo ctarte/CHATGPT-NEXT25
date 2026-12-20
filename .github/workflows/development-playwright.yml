@@ -23,8 +23,8 @@ jobs:
       matrix:
         viewport: [desktop, mobile]
     env:
-      PREVIEW_URL: https://chatgpt-next-25-hoc43v4rm-ct-next-25.vercel.app
-      EXPECTED_PREVIEW_COMMIT: 246c5c0bc2ed0febfed603c9ff2f5d06b4ac7a3b
+      PREVIEW_URL: https://chatgpt-next-25-6th84heet-ct-next-25.vercel.app
+      EXPECTED_PREVIEW_COMMIT: 93caccb76d5f8ee8c0c9126ede463632e0071702
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
       - uses: actions/checkout@v4
