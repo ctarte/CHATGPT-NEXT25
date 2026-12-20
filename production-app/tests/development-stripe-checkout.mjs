@@ -179,11 +179,17 @@ try{
     console.log(u.tier+': final Stripe status='+lastState+'; browser origin='+origin+'; visible alerts='+safeDiagnostic(errors.join(' | ')));
     throw e;
    });
-   await statusPage.close();
    assert(entitlement.payment_status==='paid'&&entitlement.entitlement===u.tier&&entitlement.user_id===u.id,'Wrong verified entitlement');
    assert.equal((await ownEntitlements()).length,1,'Duplicate fulfillment records');
-   await page.goto(preview+'/dashboard');
-   await paidBanner.waitFor({timeout:30000});
+   // A complete/paid session and webhook can arrive before Stripe's browser
+   // redirect. Never race that redirect with a forced navigation of the same page.
+   await page.waitForURL(target=>target.origin===preview&&target.pathname==='/dashboard'&&target.searchParams.get('checkout')==='returned',{waitUntil:'domcontentloaded',timeout:60000});
+   console.log(u.tier+': actual Stripe success return reached the pinned Development dashboard');
+   // The first returned dashboard can render while fulfillment is in flight.
+   // Re-read the verified access in the independent, already authenticated tab.
+   await statusPage.reload({waitUntil:'domcontentloaded'});
+   await statusPage.getByText(/^(FOUNDING CLIENT ACCESS|DISCOVERY ACCESS|DISCOVERY \+ OPPORTUNITY INTELLIGENCE ACCESS)$/).waitFor({timeout:30000});
+   await statusPage.close();
    const a=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});
    assert(a.ok&&a.data?.access_token,'Failed to verify fictional signed-in user');
    const visible=await req('/rest/v1/purchase_entitlements?select=user_id,entitlement',pub,a.data.access_token);
