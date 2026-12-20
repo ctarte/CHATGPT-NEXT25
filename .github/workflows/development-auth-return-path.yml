@@ -1,0 +1,25 @@
+name: Development authentication redirect security
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/checkout-entitlements-blueprint-review
+    paths:
+      - '.github/workflows/development-auth-return-path.yml'
+      - 'production-app/lib/auth/return-path.ts'
+      - 'production-app/app/auth/callback/route.ts'
+      - 'production-app/tests/development-auth-return-path.mjs'
+permissions:
+  contents: read
+jobs:
+  redirects:
+    if: github.ref == 'refs/heads/work/checkout-entitlements-blueprint-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --experimental-strip-types tests/development-auth-return-path.mjs
+        working-directory: production-app

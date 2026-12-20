@@ -1,3 +1,4 @@
+import {safeAuthReturnPath} from "@/lib/auth/return-path";
 import { developmentPublicConfig } from "@/lib/supabase/development-config";
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
@@ -5,13 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const requestedNext = url.searchParams.get("next") || "/dashboard";
-  // Only permit same-site relative destinations. Never allow the callback
-  // query string to redirect authentication to an external origin.
-  const next =
-    requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\")
-      ? requestedNext
-      : "/dashboard";
+  const next = safeAuthReturnPath(url.searchParams.get("next"));
   const response = NextResponse.redirect(
     new URL(code ? next : "/auth/sign-in?error=callback", url.origin)
   );

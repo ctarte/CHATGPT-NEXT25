@@ -14,7 +14,7 @@ export default function ForgotPasswordForm(){
     const rateLimited = /rate|limit|too many|seconds|minute/i.test(detail);
     setMessage(rateLimited
       ? "A password-reset email was requested recently. Please wait a few minutes before trying again."
-      : `Password reset could not be sent. Supabase: ${detail || "Unknown recovery error"}`);
+      : "We couldn’t send a password-reset link right now. Please try again later.");
    }else{
     setMessage("Check your email for a password-reset link. Use the newest email only.");
    }
