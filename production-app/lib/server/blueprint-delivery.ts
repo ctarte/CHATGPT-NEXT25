@@ -1,22 +1,16 @@
 import "server-only";
 import {createHash} from "node:crypto";
 import {NextResponse} from "next/server";
-import {createClient as createAdminClient} from "@supabase/supabase-js";
 import {createClient} from "@/lib/supabase/server";
-import {developmentPublicConfig} from "@/lib/supabase/development-config";
+import {admin,noStore,sameOrigin} from "@/lib/server/development-admin";
+export {admin,noStore,sameOrigin};
 import {compileDiscoveryReport,RENDERER_VERSION,type DeliveryTier} from "@/lib/report/discovery-pdf";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 
 export const table="discovery_blueprint_deliveries";
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SHA=/^[0-9a-f]{64}$/;
-export const noStore={"Cache-Control":"private, no-store, max-age=0","X-Content-Type-Options":"nosniff"};
 export function json(body:Record<string,unknown>,status=200){return NextResponse.json(body,{status,headers:noStore})}
-export function admin(){
- const {url}=developmentPublicConfig(),key=process.env.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY;
- if(process.env.VERCEL_ENV!=="preview"||!key?.startsWith("sb_secret_"))throw new Error("Isolated Blueprint service unavailable.");
- return createAdminClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
-}
 export async function signedIn(){
  const db=await createClient();
  const {data:{user},error}=await db.auth.getUser();
@@ -25,9 +19,6 @@ export async function signedIn(){
 export async function operator(){
  const user=await signedIn(),role=user?.app_metadata?.dbd_blueprint_role;
  return user&&(role==="reviewer"||role==="admin")?{id:user.id,role}:null;
-}
-export function sameOrigin(req:Request){
- const origin=req.headers.get("origin");return origin===new URL(req.url).origin;
 }
 export function digest(data:string|Uint8Array){return createHash("sha256").update(data).digest("hex")}
 export async function paidAccess(userId:string){

@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-export default function SignInForm() {
+export default function SignInForm({destination="/dashboard"}:{destination?:"/pricing"|"/dashboard"}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,7 +25,7 @@ export default function SignInForm() {
         return;
       }
 
-      router.replace("/dashboard");
+      router.replace(destination);
       router.refresh();
     } catch {
       setMessage("Customer access is temporarily unavailable. Please try again later.");

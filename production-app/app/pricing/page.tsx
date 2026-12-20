@@ -3,7 +3,8 @@ import Link from "next/link";
 import {Chrome} from "../components/SiteChrome";
 import PurchaseButton from "../components/PurchaseButton";
 
-export default function Page(){
+export default async function Page({searchParams}:{searchParams:Promise<{checkout?:string}>}){
+ const returned=(await searchParams).checkout==="cancelled";
  return <Chrome><main>
   <section className="page-hero blueprint-hero">
    <p className="eyebrow">CHOOSE HOW FAR YOU WANT TO GO</p>
@@ -11,6 +12,7 @@ export default function Page(){
    <p className="lead">Both versions begin with the same personalized Think Tank process. The difference is simple: one helps you discover directions worth considering; the other goes further and investigates whether the strongest directions hold up in the real world.</p>
   </section><PageGuidance label="PRICING" purpose="Two levels of the same personalized Discovery process, with optional deeper opportunity research." why="You can start by finding directions that fit, then decide whether you want detailed market evidence." next="Compare what is included, then sign in before secure checkout. You can also begin by exploring Discovery." href="/how-it-works" action="Review how Discovery works"/>
   <section className="section">
+   {returned&&<div className="feature" role="status"><strong>Checkout closed.</strong><p>Your service is unlocked only after verified payment. You may resume checkout or choose another option. If you already paid, check <Link href="/dashboard" className="text-link">your dashboard</Link>.</p></div>}
    <div className="steps pricing-grid">
     <article>
      <p className="eyebrow dark">DISCOVERY</p>
