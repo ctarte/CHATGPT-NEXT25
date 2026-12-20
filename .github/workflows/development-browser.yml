@@ -17,8 +17,8 @@ jobs:
     env:
       DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      DBD_PREVIEW_URL: https://chatgpt-next-25-hkoa3erxe-ct-next-25.vercel.app
-      DBD_EXPECTED_APP_COMMIT: de1a3da184e900c2ddde1055b41a3687eb6c96d1
+      DBD_PREVIEW_URL: https://chatgpt-next-25-e2vtaf1w6-ct-next-25.vercel.app
+      DBD_EXPECTED_APP_COMMIT: f8401d01d8de93ee44f9d9084fe5e4d67138e47c
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
