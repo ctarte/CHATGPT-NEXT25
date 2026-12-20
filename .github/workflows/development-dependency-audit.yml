@@ -1,0 +1,46 @@
+name: Development dependency security audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/checkout-entitlements-blueprint-review
+    paths:
+      - '.github/workflows/development-dependency-audit.yml'
+      - 'production-app/package.json'
+      - 'production-app/package-lock.json'
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/work/checkout-entitlements-blueprint-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Resolve dependency versions without executing installation scripts
+        working-directory: production-app
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Record resolved direct dependency versions
+        working-directory: production-app
+        run: node -e 'const p=require("./package.json"),l=require("./package-lock.json");for(const n of Object.keys({...p.dependencies,...p.devDependencies}))console.log(n,l.packages["node_modules/"+n]?.version)'
+      - name: Check security advisories for runtime dependencies
+        working-directory: production-app
+        shell: bash
+        run: |
+          set +e
+          npm audit --omit=dev --audit-level=high --json > development-dependency-audit.json
+          status=$?
+          node -e 'const r=require("./development-dependency-audit.json");console.log(JSON.stringify(r.metadata, null, 2));if(r.error)console.log(r.error.code)'
+          exit "$status"
+      - name: Retain isolated dependency resolution and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: development-dependency-audit
+          path: |
+            production-app/package-lock.json
+            production-app/development-dependency-audit.json
+          retention-days: 7
