@@ -29,14 +29,13 @@ function classify(title:string,path:ResearchPlan["path"]):ResearchPlan["category
  return "GENERAL";
 }
 
-const base=(opportunity:string):ResearchQuery[]=>[
- {lens:"MARKET",question:"Can we observe current demand?",searches:[`${opportunity} demand market 2026`,`${opportunity} hiring customers 2026`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:365,minimumIndependentSources:2,contradictionSearch:`${opportunity} decline layoffs closures challenges 2026`},
- {lens:"ECONOMICS",question:"What are realistic economics—not exceptional success stories?",searches:[`${opportunity} compensation rates pricing revenue costs 2026`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} low pay margin pressure pricing challenges`},
- {lens:"CHANGE",question:"What is changing the value of this work?",searches:[`${opportunity} AI automation technology regulation trends 2026`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:365,minimumIndependentSources:2,contradictionSearch:`${opportunity} displaced automated obsolete risk`},
- {lens:"GEOGRAPHY",question:"Where are the strongest markets, can this be done remotely, and does where the customer lives materially affect access to this opportunity?",searches:[`${opportunity} strongest US cities states markets employers clients 2026`,`${opportunity} remote hybrid onsite United States jobs clients 2026`,`${opportunity} location requirements geographic concentration remote national market`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:2,contradictionSearch:`${opportunity} onsite only location dependent licensing state restrictions remote limitations`}
+const base=(opportunity:string,year:number):ResearchQuery[]=>[
+ {lens:"MARKET",question:"Can we observe current demand?",searches:[`${opportunity} demand market ${year}`,`${opportunity} hiring customers ${year}`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:365,minimumIndependentSources:2,contradictionSearch:`${opportunity} decline layoffs closures challenges ${year}`},
+ {lens:"CHANGE",question:"What is changing the value of this work?",searches:[`${opportunity} AI automation technology regulation trends ${year}`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:365,minimumIndependentSources:2,contradictionSearch:`${opportunity} displaced automated obsolete risk`},
+ {lens:"GEOGRAPHY",question:"Where are the strongest markets, can this be done remotely, and does where the customer lives materially affect access to this opportunity?",searches:[`${opportunity} strongest US cities states markets employers clients ${year}`,`${opportunity} remote hybrid onsite United States jobs clients ${year}`,`${opportunity} location requirements geographic concentration remote national market`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:2,contradictionSearch:`${opportunity} onsite only location dependent licensing state restrictions remote limitations`}
 ];
 
-const categoryQueries=(category:ResearchPlan["category"],opportunity:string):ResearchQuery[]=>{
+const categoryQueries=(category:ResearchPlan["category"],opportunity:string,year:number):ResearchQuery[]=>{
  if(category==="EMPLOYMENT")return [
   {lens:"BUYER",question:"Which employers are hiring adjacent roles now?",searches:[`${opportunity} jobs employers hiring`],preferredAuthorities:["PRIMARY","AUTHORITATIVE"],freshnessDays:90,minimumIndependentSources:3},
   {lens:"ENTRY",question:"What experience, skills, credentials, and practical barriers determine whether someone can realistically enter this field, and which requirements are truly required versus merely preferred?",searches:[`${opportunity} jobs required preferred qualifications experience skills`,`${opportunity} job postings minimum requirements credentials certification degree`,`${opportunity} entry barriers experience required hiring qualifications`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:90,minimumIndependentSources:3,contradictionSearch:`${opportunity} no degree no certification alternative qualifications transferable experience`}
@@ -52,7 +51,7 @@ const categoryQueries=(category:ResearchPlan["category"],opportunity:string):Res
  ];
  if(category==="ACQUISITION")return [
   {lens:"ENTRY",question:"What capital, financing and operator requirements shape entry?",searches:[`${opportunity} acquisition financing SBA equity requirements`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:365,minimumIndependentSources:3},
-  {lens:"MARKET",question:"Is there a healthy supply of businesses matching this thesis?",searches:[`${opportunity} businesses for sale multiples deal volume 2026`],preferredAuthorities:["AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:3}
+  {lens:"MARKET",question:"Is there a healthy supply of businesses matching this thesis?",searches:[`${opportunity} businesses for sale multiples deal volume ${year}`],preferredAuthorities:["AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:3}
  ];
  return [
   {lens:"BUYER",question:"Who has the problem and budget to pay for this?",searches:[`${opportunity} customers buyers use cases`],preferredAuthorities:["PRIMARY","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:3},
@@ -60,13 +59,19 @@ const categoryQueries=(category:ResearchPlan["category"],opportunity:string):Res
  ];
 };
 
-export function buildResearchPlan(opportunity:string,path:ResearchPlan["path"]):ResearchPlan{
+function economicsQueries(opportunity:string,path:ResearchPlan["path"],year:number):ResearchQuery[]{
+ const career:ResearchQuery={lens:"ECONOMICS",scope:"CAREER",question:"What salary, employee compensation and benefits are typical for related employment, with dates, geography and occupational boundaries?",searches:[`${opportunity} employee wages compensation salary BLS ${year}`,`${opportunity} job postings salary range hiring ${year}`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} low employee pay benefits part time compensation constraints`};
+ const business:ResearchQuery={lens:"ECONOMICS",scope:"BUSINESS",question:"What do independent practice fees, buyer budgets, costs, billable utilization and profit look like? Employee salaries are not business revenue.",searches:[`${opportunity} independent consulting project fees client pricing costs margins ${year}`,`${opportunity} business client budgets retainer pricing operating expenses ${year}`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} independent business low fees margin pressure client acquisition operating costs`};
+ return path==="CAREER"?[career]:path==="BUSINESS"?[business]:[career,business];
+}
+export function buildResearchPlan(opportunity:string,path:ResearchPlan["path"],now=new Date()):ResearchPlan{
+ const year=now.getUTCFullYear();
  const category=classify(opportunity,path);
  const specific=path==="BOTH"
   ?[
-    ...categoryQueries("EMPLOYMENT",opportunity).map(q=>({...q,scope:"CAREER" as const})),
-    ...categoryQueries("SERVICE_BUSINESS",opportunity).map(q=>({...q,scope:"BUSINESS" as const}))
+    ...categoryQueries("EMPLOYMENT",opportunity,year).map(q=>({...q,scope:"CAREER" as const})),
+    ...categoryQueries("SERVICE_BUSINESS",opportunity,year).map(q=>({...q,scope:"BUSINESS" as const}))
    ]
-  :categoryQueries(category,opportunity).map(q=>({...q,scope:path as "CAREER"|"BUSINESS"}));
- return {opportunity,path,category,queries:[...base(opportunity).map(q=>({...q,scope:"SHARED" as const})),...specific,{lens:"COUNTER_EVIDENCE",scope:"SHARED",question:"What would make us stop pursuing this version?",searches:[`${opportunity} failure challenges complaints declining demand`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} evidence of durable demand growth`}]};
+  :categoryQueries(category,opportunity,year).map(q=>({...q,scope:path as "CAREER"|"BUSINESS"}));
+ return {opportunity,path,category,queries:[...base(opportunity,year).map(q=>({...q,scope:"SHARED" as const})),...economicsQueries(opportunity,path,year),...specific,{lens:"COUNTER_EVIDENCE",scope:"SHARED",question:"What would make us stop pursuing this version?",searches:[`${opportunity} failure challenges complaints declining demand`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} evidence of durable demand growth`}]};
 }

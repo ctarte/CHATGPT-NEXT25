@@ -4,7 +4,7 @@ import {possibilityUniverse} from "@/lib/discovery/possibilities";
 import {keptFieldTitles} from "@/lib/discovery/fieldActions";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 
-export const RENDERER_VERSION="dbd-discovery-pdf-v1";
+export const RENDERER_VERSION="dbd-discovery-pdf-v2";
 export type DeliveryTier="DISCOVERY"|"OPPORTUNITY_INTELLIGENCE";
 type Chapter={title:string;paragraphs:string[]};
 export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[]};
@@ -52,7 +52,7 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
     ...texts(d.needsProof).map(x=>"Still needs proof: "+x),
     ...texts(d.changeOurMind).map(x=>"What could change our mind: "+x),
     "Next step: "+text(d.nextStep),
-    ...items.map(object).flatMap(i=>[text(i.lens)+" · "+text(i.status)+": "+(text(i.finding)||text(i.question)),text(i.uncertainty)?"Uncertainty: "+text(i.uncertainty):"",...(Array.isArray(i.sources)?i.sources:[]).map(object).map(s=>"Source: "+text(s.label)+" · "+text(s.url)+(text(s.checkedAt)?" · Checked: "+text(s.checkedAt):""))]).filter(Boolean),
+    ...items.map(object).flatMap(i=>[(text(i.scope)&&text(i.scope)!=="SHARED"?text(i.scope)+" · ":"")+text(i.lens)+" · "+text(i.status)+": "+(text(i.finding)||text(i.question)),text(i.uncertainty)?"Uncertainty: "+text(i.uncertainty):"",...(Array.isArray(i.sources)?i.sources:[]).map(object).map(s=>"Source: "+text(s.label)+" · "+text(s.url)+(text(s.checkedAt)?" · Checked: "+text(s.checkedAt):""))]).filter(Boolean),
     "Source-backed findings must be checked during review. No evidence guarantees demand, earnings, credentials or a successful outcome."].filter(Boolean)
   })});
  }

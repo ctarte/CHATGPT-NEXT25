@@ -22,19 +22,22 @@ function publisherKey(s:EvidenceSource){
  try{return new URL(s.url).hostname.replace(/^www\./,"").toLowerCase()}catch{return s.url.toLowerCase()}
 }
 function ageDays(s:EvidenceSource,now:Date){
- const raw=s.publishedAt||s.checkedAt; const t=new Date(raw).getTime();
- return Number.isFinite(t)?(now.getTime()-t)/86400000:Infinity;
+ // Retrieval date does not establish when a claim was published or became current.
+ const t=s.publishedAt?new Date(s.publishedAt).getTime():NaN;
+ return Number.isFinite(t)&&t<=now.getTime()?(now.getTime()-t)/86400000:Infinity;
 }
 
 export function assessResearchConfidence(sources:EvidenceSource[],freshnessDays=365,now=new Date()){
- const independent=new Set(sources.map(publisherKey)).size;
- const strong=sources.filter(s=>s.authority==="PRIMARY"||s.authority==="AUTHORITATIVE");
- const fresh=sources.filter(s=>ageDays(s,now)<=freshnessDays);
+ const relevant=sources.filter(s=>s.supports!=="CONTEXT");
+ const independent=new Set(relevant.map(publisherKey)).size;
+ const strong=relevant.filter(s=>s.authority==="PRIMARY"||s.authority==="AUTHORITATIVE");
+ const fresh=relevant.filter(s=>ageDays(s,now)<=freshnessDays);
+ const independentFresh=new Set(fresh.map(publisherKey)).size;
  const support=sources.filter(s=>s.supports==="SUPPORTS");
  const challenge=sources.filter(s=>s.supports==="CHALLENGES");
  let confidence:ResearchConfidence="INSUFFICIENT_EVIDENCE";
- if(independent>=3&&strong.length>=1&&fresh.length>=2)confidence="STRONG_EVIDENCE";
- else if(independent>=2&&fresh.length>=1)confidence="USEFUL_SIGNAL";
+ if(independent>=3&&strong.length>=1&&independentFresh>=2)confidence="STRONG_EVIDENCE";
+ else if(independent>=2&&independentFresh>=1)confidence="USEFUL_SIGNAL";
  else if(sources.length>=1)confidence="EARLY_SIGNAL";
  return {
   confidence,

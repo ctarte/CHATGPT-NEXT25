@@ -36,7 +36,7 @@ export async function runLiveIntelligence(input:{
 }):Promise<LiveIntelligencePackage>{
  const now=input.now||new Date();
  const base=createEvidenceDossier(input.opportunity,input.path);
- const plan=buildResearchPlan(input.opportunity,input.path);
+ const plan=buildResearchPlan(input.opportunity,input.path,now);
  const job=createResearchJob(`research-${now.getTime()}`,plan,now.toISOString());
  const findings:NormalizedFinding[]=[];
  for(const q of plan.queries){

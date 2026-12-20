@@ -34,7 +34,7 @@ const STOP=new Set(["demand","market","hiring","customers","compensation","rates
 const words=(s:string)=>new Set(s.toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>3));
 const overlap=(a:string,b:string)=>{const x=words(a),y=words(b);return [...x].filter(w=>y.has(w)).length};
 const opportunityTerms=(query:ResearchQuery)=>{
- const first=(query.searches[0]||"").toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>3&&!STOP.has(w)&&!/^(202[0-9])$/.test(w));
+ const first=(query.searches[0]||"").toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>3&&!STOP.has(w)&&!/^(20\d{2})$/.test(w));
  return new Set(first);
 };
 
@@ -126,8 +126,17 @@ const buyerClaimSignal=(r:RawResearchResult)=>{
  return buyer&&purchase&&outsideExpertise;
 };
 
+function scopedEconomicSignal(query:ResearchQuery,r:RawResearchResult){
+ if(query.lens!=="ECONOMICS")return true;
+ const t=`${r.title} ${r.excerpt||""} ${r.claim||""}`.toLowerCase();
+ const employee=/\b(wages?|salar(?:y|ies)|employee compensation|hourly pay|job pay|benefits)\b/.test(t);
+ const business=/\b(client fees?|project fees?|consulting fees?|retainers?|buyer budgets?|billable (?:hours|time|utilization)|operating costs?|operating expenses?|gross margin|net profit|business revenue|cost of acquiring clients|pricing pressure|margin pressure|competitor pricing)\b/.test(t);
+ if(query.scope==="BUSINESS")return business;
+ if(query.scope==="CAREER")return employee;
+ return false;
+}
 export function synthesizeFinding(query:ResearchQuery,results:RawResearchResult[]):NormalizedFinding{
- const evaluated=results.map(r=>{const e=evaluateResearchResult(query,r);const relation=(query.lens==="GEOGRAPHY"&&!geographyClaimSignal(r))||(query.lens==="BUYER"&&!buyerClaimSignal(r))||(query.lens==="COUNTER_EVIDENCE"&&!counterEvidenceClaimSignal(r))||!lensClaimSignal(query.lens,r)?"CONTEXT":e.relation;return {...r,relation,basis:e.confidence==="LOW"?"INFERRED":(r.basis||"INFERRED")} as RawResearchResult});
+ const evaluated=results.map(r=>{const e=evaluateResearchResult(query,r);const relation=(query.lens==="GEOGRAPHY"&&!geographyClaimSignal(r))||(query.lens==="BUYER"&&!buyerClaimSignal(r))||(query.lens==="COUNTER_EVIDENCE"&&!counterEvidenceClaimSignal(r))||!lensClaimSignal(query.lens,r)||!scopedEconomicSignal(query,r)?"CONTEXT":e.relation;return {...r,relation,basis:e.confidence==="LOW"?"INFERRED":(r.basis||"INFERRED")} as RawResearchResult});
  const sourceRank:Record<SourceAuthority,number>={PRIMARY:5,AUTHORITATIVE:4,INDUSTRY:3,MARKET_SIGNAL:2,ANECDOTAL:1};
  const relationRank:Record<RawResearchResult["relation"],number>={SUPPORTS:3,CHALLENGES:3,CONTEXT:1};
  const sources=evaluated.map(normalizeSource).sort((a,b)=>relationRank[b.supports]-relationRank[a.supports]||sourceRank[b.authority]-sourceRank[a.authority]);
@@ -152,7 +161,7 @@ export function synthesizeFinding(query:ResearchQuery,results:RawResearchResult[
  return {
   lens:query.lens,
   scope:query.scope,
-  claim:evaluated.find(r=>r.relation!=="CONTEXT")?.claim||(query.lens==="GEOGRAPHY"?"Current evidence does not yet establish a dominant geographic market, remote-access pattern, or material location constraint for this opportunity.":query.lens==="BUYER"?"Current evidence does not yet establish a specific buyer who demonstrably hires, retains, or pays for this outside expertise.":query.lens==="COUNTER_EVIDENCE"?"Current research has not yet identified sufficiently relevant evidence that materially challenges this opportunity.":evaluated[0]?.claim||query.question),
+  claim:evaluated.find(r=>r.relation!=="CONTEXT")?.claim||(query.lens==="ECONOMICS"&&query.scope==="BUSINESS"?"Current evidence does not establish independent practice fees, utilization, costs or profit. Employee wages and advertised rates do not establish actual business revenue.":query.lens==="ECONOMICS"&&query.scope==="CAREER"?"Current evidence does not establish representative employee compensation in this specific direction. Business prices and revenue are not employee wages.":query.lens==="GEOGRAPHY"?"Current evidence does not yet establish a dominant geographic market, remote-access pattern, or material location constraint for this opportunity.":query.lens==="BUYER"?"Current evidence does not yet establish a specific buyer who demonstrably hires, retains, or pays for this outside expertise.":query.lens==="COUNTER_EVIDENCE"?"Current research has not yet identified sufficiently relevant evidence that materially challenges this opportunity.":evaluated[0]?.claim||query.question),
   status,
   sources,
   uncertainty:status==="UNRESOLVED"?"The evidence is relevant, but the minimum combination of independent and higher-authority support has not been met.":status==="MIXED"?"Credible evidence points in more than one direction.":undefined,

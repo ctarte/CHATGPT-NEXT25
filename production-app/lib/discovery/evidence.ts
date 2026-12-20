@@ -36,7 +36,6 @@ export type EvidenceDossier={
 
 const shared:EvidenceItem[]=[
  {lens:"MARKET",question:"Is there current, observable demand for this work?",whyItMatters:"An attractive idea still needs a real market.",status:"UNRESOLVED"},
- {lens:"ECONOMICS",question:"What do realistic earnings, pricing and costs look like?",whyItMatters:"The economics must fit the life and income the customer is designing for.",status:"UNRESOLVED"},
  {lens:"GEOGRAPHY",question:"Where does this opportunity actually exist?",whyItMatters:"Demand may be local, concentrated, remote or broadly accessible.",status:"UNRESOLVED"},
  {lens:"CHANGE",question:"What could make this opportunity stronger or weaker over the next several years?",whyItMatters:"Technology, AI, regulation and demographic change can move value quickly.",status:"UNRESOLVED"},
  {lens:"COUNTER_EVIDENCE",question:"What evidence would make us advise against pursuing this version?",whyItMatters:"The goal is to test the hypothesis, not defend it.",status:"UNRESOLVED"},
@@ -53,7 +52,10 @@ export function createEvidenceDossier(opportunity:string,path:"CAREER"|"BUSINESS
   {lens:"COMPETITION",scope:"BUSINESS",question:"What alternatives are customers already paying for?",whyItMatters:"Competition can validate demand while revealing how the offer must differ.",status:"UNRESOLVED"},
   {lens:"ENTRY",scope:"BUSINESS",question:"What capital, licensing, suppliers or operating capabilities are actually required?",whyItMatters:"Startup effort should be visible before the customer becomes attached to the idea.",status:"UNRESOLVED"}
  ];
- const items=[...shared,...(path==="CAREER"?career:path==="BUSINESS"?business:[...career,...business])];
+ const employee:EvidenceItem={lens:"ECONOMICS",scope:"CAREER",question:"What can credible wage and compensation sources establish about related employment?",whyItMatters:"Employee earnings depend on role, location, experience and date. They are not self-employed earnings.",status:"UNRESOLVED"};
+ const enterprise:EvidenceItem={lens:"ECONOMICS",scope:"BUSINESS",question:"What are buyer budgets, actual fees, billable time, costs and realistic business economics?",whyItMatters:"Published employee salaries or advertised asking prices cannot establish business revenue or profit.",status:"UNRESOLVED"};
+ const economics=path==="CAREER"?[employee]:path==="BUSINESS"?[enterprise]:[employee,enterprise];
+ const items=[...shared,...economics,...(path==="CAREER"?career:path==="BUSINESS"?business:[...career,...business])];
  return {opportunity,path,hypothesis:"This direction has earned investigation because it fits discovery evidence. It has not yet earned a recommendation.",items};
 }
 
