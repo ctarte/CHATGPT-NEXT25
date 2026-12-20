@@ -32,8 +32,12 @@ try{
   assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
   users.push({id:created.data.id,email,password,name,tier,amount});
  }
- for(const u of users){
-  const context=await browser.newContext({viewport:{width:1440,height:900}});
+ let previousSession=null;
+ const scenarios=[...users,{...users[0],tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE',amount:40000}];
+ for(const u of scenarios){
+  const upgrade=u.tier==='OPPORTUNITY_INTELLIGENCE_UPGRADE';
+  const expectedPrior=upgrade?1:0;
+  const context=await browser.newContext({viewport:u.tier==='OPPORTUNITY_INTELLIGENCE'?{width:390,height:844}:{width:1440,height:900},isMobile:false,hasTouch:u.tier==='OPPORTUNITY_INTELLIGENCE'});
   try{
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -53,15 +57,46 @@ try{
     const a=await req('/rest/v1/purchase_entitlements?user_id=eq.'+u.id+'&select=user_id,entitlement,stripe_session_id,payment_status,price_id',secret,null);
     assert(a.ok,'Entitlement lookup failed: '+a.status);return a.data;
    }
-   assert.equal((await ownEntitlements()).length,0,'New fictional account already has entitlement');
+   assert.equal((await ownEntitlements()).length,expectedPrior,'Unexpected starting entitlement count');
    await page.goto(preview+'/dashboard?checkout=returned');
-   assert.equal(await paidBanner.count(),0,'Return URL alone unlocked access');
-   const checkout=await page.evaluate(async tier=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier})});return {status:r.status,body:await r.json()};},u.tier);
+   assert.equal(await paidBanner.count(),expectedPrior,'Return URL alone changed access');
+   const createCheckout=tier=>page.evaluate(async tier=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier})});return {status:r.status,body:await r.json()};},tier);
+   if(expectedPrior===0){
+    const ineligible=await createCheckout('OPPORTUNITY_INTELLIGENCE_UPGRADE');
+    assert.equal(ineligible.status,403,'An unpaid customer could access the $400 upgrade');
+    assert.equal(ineligible.body.code,'DISCOVERY_REQUIRED');
+   }else{
+    assert.equal((await createCheckout('DISCOVERY')).body.code,'ALREADY_PURCHASED');
+    assert.equal((await createCheckout('OPPORTUNITY_INTELLIGENCE')).body.code,'UPGRADE_AVAILABLE');
+   }
+   if(u.tier==='OPPORTUNITY_INTELLIGENCE'&&previousSession){
+    const foreign=await page.evaluate(async sessionId=>{const r=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});return r.status},previousSession);
+    assert.equal(foreign,404,'A customer could see another Stripe session');
+   }
+   if(u.tier==='DISCOVERY'){
+    const cancelled=await createCheckout('DISCOVERY');
+    assert.equal(cancelled.status,200,'Unable to create cancellable test checkout');
+    const cancelledUrl=new URL(cancelled.body.checkoutUrl);
+    assert(cancelledUrl.origin==='https://checkout.stripe.com'&&cancelledUrl.pathname.includes('cs_test_'),'Refused non-sandbox cancellation');
+    const cancelledId=cancelledUrl.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];
+    assert(cancelledId);
+    await page.goto(cancelledUrl.toString(),{waitUntil:'domcontentloaded'});
+    const cancel=page.locator('a[href*="checkout=cancelled"]').or(page.getByRole('link',{name:/back to|return to|cancel/i})).or(page.getByRole('button',{name:/back to|return to|cancel/i})).first();
+    await cancel.waitFor({state:'visible',timeout:30000});
+    await cancel.click();
+    await page.waitForURL(url=>url.origin===preview&&url.pathname==='/pricing'&&url.searchParams.get('checkout')==='cancelled',{timeout:60000});
+    const cancelledStatus=await page.evaluate(async sessionId=>{const r=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});return {status:r.status,body:await r.json()}},cancelledId);
+    assert(cancelledStatus.status===200&&cancelledStatus.body.paymentStatus==='unpaid','Cancelled checkout was not unpaid');
+    assert.equal((await ownEntitlements()).length,0,'Cancelled checkout granted access');
+    console.log('PASS: actual Stripe cancellation return, unpaid status, and no entitlement');
+   }
+   const checkout=await createCheckout(u.tier);
    assert(checkout.status===200,'Sandbox checkout creation failed: '+checkout.status+' '+checkout.body.code);
    const url=new URL(checkout.body.checkoutUrl);
    assert(url.origin==='https://checkout.stripe.com'&&url.pathname.includes('cs_test_'),'Refused non-test or unrecognized Checkout session');
    const sessionId=url.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];
    assert(sessionId,'No test session identifier');
+   if(u.tier==='DISCOVERY')previousSession=sessionId;
    console.log(u.tier+': verified cs_test checkout session created');
    const statusPage=await context.newPage();
    await statusPage.goto(preview+'/dashboard');
@@ -114,7 +149,8 @@ try{
    const saveInfo=await field('#payment-linkOptInInput,input[name="linkOptIn"],input[type="checkbox"][id*="linkOptIn"]',2000);
    if(saveInfo)await saveInfo.uncheck();
    // Confirm amount before supplying exclusively fictitious Stripe test card details.
-   const amountText=u.amount===59500?'$595.00':'$995.00';
+   await page.getByText(/Discovered by Design/i).first().waitFor({state:'visible',timeout:15000});
+   const amountText=String.fromCharCode(36)+(u.amount/100).toFixed(2);
    const amountVisible=await page.getByText(amountText,{exact:true}).first().isVisible().catch(()=>false);
    assert(amountVisible,'Checkout price mismatch: '+u.tier);
    await number.fill('4242424242424242');
@@ -180,7 +216,7 @@ try{
     throw e;
    });
    assert(entitlement.payment_status==='paid'&&entitlement.entitlement===u.tier&&entitlement.user_id===u.id,'Wrong verified entitlement');
-   assert.equal((await ownEntitlements()).length,1,'Duplicate fulfillment records');
+   assert.equal((await ownEntitlements()).length,expectedPrior+1,'Duplicate fulfillment records');
    // A complete/paid session and webhook can arrive before Stripe's browser
    // redirect. Never race that redirect with a forced navigation of the same page.
    await page.waitForURL(target=>target.origin===preview&&target.pathname==='/dashboard'&&target.searchParams.get('checkout')==='returned',{waitUntil:'domcontentloaded',timeout:60000});
@@ -188,18 +224,21 @@ try{
    // The first returned dashboard can render while fulfillment is in flight.
    // Re-read the verified access in the independent, already authenticated tab.
    await statusPage.reload({waitUntil:'domcontentloaded'});
-   await statusPage.getByText(/^(FOUNDING CLIENT ACCESS|DISCOVERY ACCESS|DISCOVERY \+ OPPORTUNITY INTELLIGENCE ACCESS)$/).waitFor({timeout:30000});
+   const expectedBanner=u.tier==='DISCOVERY'?'DISCOVERY ACCESS':'DISCOVERY + OPPORTUNITY INTELLIGENCE ACCESS';
+   await statusPage.getByText(expectedBanner,{exact:true}).waitFor({timeout:30000});
    await statusPage.close();
    const a=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});
    assert(a.ok&&a.data?.access_token,'Failed to verify fictional signed-in user');
    const visible=await req('/rest/v1/purchase_entitlements?select=user_id,entitlement',pub,a.data.access_token);
-   assert(visible.ok&&visible.data.length===1&&visible.data[0].user_id===u.id&&visible.data[0].entitlement===u.tier,'Paid customer could not see only own entitlement');
+   assert(visible.ok&&visible.data.length===expectedPrior+1&&visible.data.every(e=>e.user_id===u.id)&&visible.data.some(e=>e.entitlement===u.tier),'Paid customer could not see only own entitlement');
    const other=users.find(v=>v.id!==u.id);
    const foreign=await req('/rest/v1/purchase_entitlements?select=entitlement&user_id=eq.'+other.id,pub,a.data.access_token);
    assert(foreign.ok&&foreign.data.length===0,'Cross-customer paid access exposed');
    const delivery=await page.evaluate(async()=>{const r=await fetch('/api/blueprint-delivery',{cache:'no-store'});return {status:r.status,body:await r.json()};});
    assert(delivery.status===200&&delivery.body.status==='IN_PROGRESS'&&delivery.body.downloadAvailable===false,'Final Blueprint released without approval');
-   console.log('PASS '+u.tier+': Stripe sandbox payment, actual signed webhook, one stored purchase, access, customer isolation, unreleased Blueprint lock');
+   const duplicate=await createCheckout(u.tier);
+   assert(duplicate.status===409&&duplicate.body.code==='ALREADY_PURCHASED','Duplicate purchase not blocked after fulfillment');
+   console.log('PASS '+u.tier+': Stripe sandbox payment, signed webhook, correct unique purchase, dashboard access, customer isolation, unreleased Blueprint lock and duplicate-purchase rejection');
   }finally{await context.close();}
  }
 }finally{
