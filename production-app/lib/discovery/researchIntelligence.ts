@@ -47,6 +47,7 @@ const categoryQueries=(category:ResearchPlan["category"],opportunity:string,year
  ];
  if(category==="EDUCATION")return [
   {lens:"BUYER",question:"Who pays to learn this, and in what format?",searches:[`${opportunity} course workshop training buyers`],preferredAuthorities:["PRIMARY","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:3},
+  {lens:"ENTRY",question:"What credentials, subject expertise, teaching experience, delivery costs and permissions are actually required, rather than optional?",searches:[`${opportunity} instructor requirements credentials education licensing course delivery`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} optional certification no license experience independent instructors`},
   {lens:"COMPETITION",question:"What learning alternatives already exist?",searches:[`${opportunity} courses workshops certification alternatives`],preferredAuthorities:["PRIMARY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:4}
  ];
  if(category==="ACQUISITION")return [
@@ -55,6 +56,7 @@ const categoryQueries=(category:ResearchPlan["category"],opportunity:string,year
  ];
  return [
   {lens:"BUYER",question:"Who has the problem and budget to pay for this?",searches:[`${opportunity} customers buyers use cases`],preferredAuthorities:["PRIMARY","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:3},
+  {lens:"ENTRY",question:"What experience, demonstrated expertise, required licenses, startup resources and client credibility are needed to enter this independent practice? Distinguish mandatory requirements from preferences.",searches:[`${opportunity} independent practice required qualifications client experience licensing credentials`,`${opportunity} starting consulting business client requirements skills track record`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} optional certifications no degree requirements business entry barriers`},
   {lens:"COMPETITION",question:"What are buyers using instead?",searches:[`${opportunity} competitors alternatives pricing`],preferredAuthorities:["PRIMARY","INDUSTRY","MARKET_SIGNAL"],freshnessDays:365,minimumIndependentSources:3}
  ];
 };

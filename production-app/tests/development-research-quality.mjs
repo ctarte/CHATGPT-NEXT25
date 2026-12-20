@@ -38,6 +38,12 @@ assert.notEqual(weak.confidence,'STRONG_EVIDENCE');assert.equal(weak.freshSource
 const context=assessResearchConfidence([fixtureSource('example.com','2026-12-01','CONTEXT'),fixtureSource('example.org','2026-12-01','CONTEXT'),fixtureSource('example.net','2026-12-01','CONTEXT')],365,now);
 assert.equal(context.confidence,'EARLY_SIGNAL');assert.equal(context.independentPublishers,0,'Context-only results were treated as supporting evidence');
 const competition=buildResearchPlan('Specialty Research & Insight Practice','BUSINESS',now).queries.find(q=>q.lens==='COMPETITION');
+assert(buildResearchPlan('Specialty Research & Insight Practice','BUSINESS',now).queries.some(q=>q.lens==='ENTRY'&&q.scope==='BUSINESS'&&q.searches[0].includes('market research consulting')),'Independent practice entry requirements omitted');
+assert(buildResearchPlan('Expert-Led Learning Studio','BUSINESS',now).queries.some(q=>q.lens==='ENTRY'),'Education direction entry requirements omitted');
 const genericSba=synthesizeFinding(competition,[{title:'Market research and competitive analysis',url:'https://legacy.sba.gov/business-guide/plan-your-business/market-research-competitive-analysis',publisher:'legacy.sba.gov',retrievedAt:now.toISOString(),excerpt:'Market research helps identify customers and competitors; competitive research helps a consulting practice identify market growth.',claim:'General market research and competitive analysis guidance',sourceKind:'GOVERNMENT',basis:'DIRECT',relation:'CONTEXT'}]);
 assert.equal(genericSba.sources[0].supports,'CONTEXT','General SBA business guidance misclassified as niche competition evidence');
+const market=plan.queries.find(q=>q.lens==='MARKET');
+const sameAgency=['www.bls.gov','data.bls.gov'].map(host=>({title:'Market research analyst job growth',url:'https://'+host+'/example',publisher:host,retrievedAt:now.toISOString(),excerpt:'Market research analyst employment and demand growth.',claim:'Market research analyst job growth and demand',sourceKind:'GOVERNMENT',basis:'DIRECT',relation:'CONTEXT'}));
+const agency=synthesizeFinding(market,sameAgency);
+assert.equal(agency.status,'UNRESOLVED','Subdomains of one government agency counted as independent publishers');
 console.log('PASS: year rollover, distinct career/business economics, employee wage context only for business, unresolved business profits, and honest publication freshness.');

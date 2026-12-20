@@ -144,7 +144,12 @@ export function synthesizeFinding(query:ResearchQuery,results:RawResearchResult[
  const sourceRank:Record<SourceAuthority,number>={PRIMARY:5,AUTHORITATIVE:4,INDUSTRY:3,MARKET_SIGNAL:2,ANECDOTAL:1};
  const relationRank:Record<RawResearchResult["relation"],number>={SUPPORTS:3,CHALLENGES:3,CONTEXT:1};
  const sources=evaluated.map(normalizeSource).sort((a,b)=>relationRank[b.supports]-relationRank[a.supports]||sourceRank[b.authority]-sourceRank[a.authority]);
- const publisherKey=(s:EvidenceSource)=>{if(s.publisher)return s.publisher.trim().toLowerCase();try{return new URL(s.url).hostname.replace(/^www\\./,"").toLowerCase()}catch{return s.url.toLowerCase()}};
+ const publisherKey=(s:EvidenceSource)=>{
+  let host:string;try{host=new URL(s.url).hostname.toLowerCase().replace(/^www\./,"")}catch{host=(s.publisher||s.url).trim().toLowerCase()}
+  // Government agency subdomains do not constitute independent sources.
+  if(/\.gov$/.test(host))return host.split(".").slice(-2).join(".");
+  return host;
+ };
  const supporting=sources.filter(s=>s.supports==="SUPPORTS");
  const challenging=sources.filter(s=>s.supports==="CHALLENGES");
  const supports=supporting.length;
