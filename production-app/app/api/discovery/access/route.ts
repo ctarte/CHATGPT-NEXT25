@@ -1,4 +1,5 @@
 import {NextResponse} from "next/server";
+import {getPurchaseAccess} from "@/lib/entitlements";
 import {createClient} from "../../../../lib/supabase/server";
 
 export const dynamic="force-dynamic";
@@ -10,6 +11,9 @@ export async function GET(){
   const db=await createClient();
   const {data:{user},error:authError}=await db.auth.getUser();
   if(authError||!user)return NextResponse.json({authenticated:false,hasDiscovery:false,canStartAdditionalRound:false},{status:401,headers:{"Cache-Control":"no-store"}});
+  const access=await getPurchaseAccess();
+  if(!access.verified)throw new Error("Purchase verification unavailable");
+  if(access.reviewHold)return NextResponse.json({authenticated:true,hasDiscovery:false,hasOpportunityIntelligence:false,canStartAdditionalRound:false,roundAllowanceStatus:"payment_review_required"},{headers:{"Cache-Control":"private, no-store"}});
   const {data,error}=await db.from("purchase_entitlements")
    .select("entitlement").eq("user_id",user.id).eq("payment_status","paid");
   if(error)throw error;

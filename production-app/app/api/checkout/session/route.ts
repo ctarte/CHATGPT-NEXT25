@@ -40,6 +40,7 @@ export async function POST(req:Request){
   const access=await getPurchaseAccess();
   if(!access.authenticated)return NextResponse.json({error:"Sign in before starting checkout.",code:"AUTH_REQUIRED"},{status:401});
   if(!access.verified)return NextResponse.json({error:"Unable to verify existing purchases. Please try again.",code:"ACCESS_VERIFICATION_UNAVAILABLE"},{status:503});
+  if(access.reviewHold)return result({error:"Your purchase is under review. Your saved work remains intact; contact support before making another purchase.",code:"PAYMENT_REVIEW_REQUIRED"},403);
   if(access.opportunityIntelligence||(selected==="DISCOVERY"&&access.discovery))
    return NextResponse.json({error:"You already have access to this service.",code:"ALREADY_PURCHASED"},{status:409});
   if(selected==="OPPORTUNITY_INTELLIGENCE_UPGRADE"&&!access.discovery)
@@ -92,7 +93,7 @@ export async function POST(req:Request){
     // The previous purchase can unlock an upgrade, but not a duplicate full
     // price purchase. Recheck access after observing fulfillment.
     const refreshed=await getPurchaseAccess();
-    if(!refreshed.verified||refreshed.opportunityIntelligence||
+    if(!refreshed.verified||refreshed.reviewHold||refreshed.opportunityIntelligence||
       (selected==="DISCOVERY"&&refreshed.discovery)||(selected==="OPPORTUNITY_INTELLIGENCE"&&refreshed.discovery)||
       (selected==="OPPORTUNITY_INTELLIGENCE_UPGRADE"&&!refreshed.discovery))
      return result({error:"Your purchase access has changed. Return to your dashboard or choose the eligible upgrade.",code:"ACCESS_CHANGED"},409);
@@ -114,7 +115,7 @@ export async function POST(req:Request){
    return result({error:"A previous checkout needs review. Please contact support before trying again.",code:"CHECKOUT_RECONCILIATION_REQUIRED"},409);
   // Recheck authorization before creating an additional session.
   const current=await getPurchaseAccess();
-  if(!current.verified||current.opportunityIntelligence||(selected==="DISCOVERY"&&current.discovery)||
+  if(!current.verified||current.reviewHold||current.opportunityIntelligence||(selected==="DISCOVERY"&&current.discovery)||
     (selected==="OPPORTUNITY_INTELLIGENCE"&&current.discovery)||(selected==="OPPORTUNITY_INTELLIGENCE_UPGRADE"&&!current.discovery))
    return result({error:"Your purchase access has changed. Please return to your dashboard.",code:"ACCESS_CHANGED"},409);
   const session=await stripe.checkout.sessions.create({

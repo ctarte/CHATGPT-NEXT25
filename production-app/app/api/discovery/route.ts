@@ -1,3 +1,4 @@
+import {getPurchaseAccess} from "@/lib/entitlements";
 import {NextResponse} from "next/server";
 import {loadDiscoveryRecord,saveDiscoveryRecord} from "../../../lib/discovery/persistence";
 import type {DiscoveryRecord} from "../../../lib/discovery/record";
@@ -9,8 +10,8 @@ function validRecord(x:unknown):x is DiscoveryRecord{
 }
 export const dynamic="force-dynamic";
 export const revalidate=0;
-export async function GET(){try{const record=await loadDiscoveryRecord();return NextResponse.json({record:record??null})}catch(e){const m=e instanceof Error?e.message:"Unable to load discovery record.";return NextResponse.json({error:m},{status:m.includes("Authentication")?401:500})}}
-export async function PUT(req:Request){try{const raw=await req.text();if(raw.length>MAX_BYTES)return NextResponse.json({error:"Discovery record is too large."},{status:413});const record=JSON.parse(raw) as unknown;if(!validRecord(record))return NextResponse.json({error:"Invalid or unsupported discovery record."},{status:400});// Fail closed on client-driven round progression until transactional purchase-bound
+export async function GET(){try{const access=await getPurchaseAccess();if(access.authenticated&&!access.verified)return NextResponse.json({error:"Unable to verify purchase access."},{status:503});if(access.reviewHold)return NextResponse.json({error:"Your purchase is under review. Saved Discovery remains intact.",code:"PAYMENT_REVIEW_REQUIRED"},{status:403});const record=await loadDiscoveryRecord();return NextResponse.json({record:record??null})}catch(e){const m=e instanceof Error?e.message:"Unable to load discovery record.";return NextResponse.json({error:m},{status:m.includes("Authentication")?401:500})}}
+export async function PUT(req:Request){try{const access=await getPurchaseAccess();if(access.authenticated&&!access.verified)return NextResponse.json({error:"Unable to verify purchase access."},{status:503});if(access.reviewHold)return NextResponse.json({error:"Your purchase is under review. Saved Discovery remains intact.",code:"PAYMENT_REVIEW_REQUIRED"},{status:403});const raw=await req.text();if(raw.length>MAX_BYTES)return NextResponse.json({error:"Discovery record is too large."},{status:413});const record=JSON.parse(raw) as unknown;if(!validRecord(record))return NextResponse.json({error:"Invalid or unsupported discovery record."},{status:400});// Fail closed on client-driven round progression until transactional purchase-bound
  // completion events are available. Existing same-round edits remain permitted.
  const requestedRound=(record as DiscoveryRecord).round;
  if(!Number.isSafeInteger(requestedRound)||requestedRound<1||requestedRound>5)

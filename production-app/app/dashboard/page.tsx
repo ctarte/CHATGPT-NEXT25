@@ -15,6 +15,7 @@ export default async function Dashboard(){
  const {data:{user}}=await supabase.auth.getUser();
  if(!user)redirect("/auth/sign-in");
  const access=await getPurchaseAccess();
+ if(access.reviewHold)return <main className="discovery-dash"><aside><b>DISCOVERED BY DESIGN™</b><nav><span className="active">Where You Are Now</span></nav><form action="/auth/sign-out" method="post"><button type="submit">Sign out</button></form></aside><section className="dash-main"><p className="eyebrow dark">ACCOUNT REVIEW</p><h1>Your purchase is under review.</h1><p className="dash-lead">Your saved Discovery and Blueprint remain intact. Paid services and future PDF downloads are temporarily unavailable while we review your purchase. Please contact support before making another purchase.</p></section></main>;
  const stored=await loadDiscoveryRecord();
  const record=(stored?.record||null) as DiscoveryRecord|null;
  const summary=record?recordSummary(record):null;

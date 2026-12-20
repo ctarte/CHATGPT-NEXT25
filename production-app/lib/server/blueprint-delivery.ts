@@ -23,13 +23,16 @@ export async function operator(){
 export function digest(data:string|Uint8Array){return createHash("sha256").update(data).digest("hex")}
 export async function paidAccess(userId:string){
  const db=admin();
+ const hold=await db.from("dbd_payment_review_holds").select("user_id").eq("user_id",userId).maybeSingle();
+ if(hold.error)throw hold.error;
+ if(hold.data)return {discovery:false,premium:false,paidIds:[],tier:"DISCOVERY" as DeliveryTier,reviewHold:true};
  const {data,error}=await db.from("purchase_entitlements").select("id,entitlement").eq("user_id",userId).eq("payment_status","paid");
  if(error)throw error;
  const tags=new Set((data||[]).map(x=>x.entitlement));
  const full=tags.has("FOUNDING_CLIENT")||tags.has("OPPORTUNITY_INTELLIGENCE");
  const discovery=full||tags.has("DISCOVERY");
  const premium=full||(tags.has("DISCOVERY")&&tags.has("OPPORTUNITY_INTELLIGENCE_UPGRADE"));
- return {discovery,premium,paidIds:(data||[]).map(x=>x.id),tier:(premium?"OPPORTUNITY_INTELLIGENCE":"DISCOVERY") as DeliveryTier};
+ return {discovery,premium,paidIds:(data||[]).map(x=>x.id),tier:(premium?"OPPORTUNITY_INTELLIGENCE":"DISCOVERY") as DeliveryTier,reviewHold:false};
 }
 export async function candidate(userId:string,name:string,tier:DeliveryTier,paidIds:string[]){
  if(!paidIds.length)return {reason:"A verified purchase is required.",report:null,sourceChecksum:null};

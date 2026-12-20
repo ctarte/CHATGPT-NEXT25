@@ -9,7 +9,7 @@ export async function GET(){
   const user=await signedIn();
   if(!user)return json({error:"Sign in to view your Blueprint delivery."},401);
   const access=await paidAccess(user.id);
-  if(!access.discovery)return json({status:"ACCESS_REQUIRED",downloadAvailable:false,requestAvailable:false});
+  if(!access.discovery)return json({status:access.reviewHold?"PAYMENT_REVIEW_REQUIRED":"ACCESS_REQUIRED",downloadAvailable:false,requestAvailable:false,message:access.reviewHold?"Your purchase is under review. Your saved Blueprint remains intact.":undefined});
   const name=typeof user.user_metadata?.full_name==="string"?user.user_metadata.full_name:"";
   const c=await candidate(user.id,name,access.tier,access.paidIds);
   const {data:rows,error}=await admin().from(table).select("id,status,source_checksum,requested_at,released_at")
