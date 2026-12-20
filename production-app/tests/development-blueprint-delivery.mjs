@@ -128,6 +128,23 @@ try{
   assert(await customer.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+3),'Blueprint has horizontal overflow');
   console.log('PASS '+tier+': personal PDF text and structure, checksum, private review, approval lock, administrator release, customer-only download and responsive delivery link');
  }
+ // Security-policy fixture, independent of actual reversal webhook testing.
+ const held=await req('/rest/v1/dbd_payment_review_holds',secret,null,'POST',{user_id:a.id,stripe_payment_intent_id:'pi_fixture'+randomUUID().replaceAll('-',''),stripe_event_id:'evt_fixture_'+randomUUID(),reason:'FULL_REFUND'});
+ assert(held.ok,'Could not create fictional review-hold fixture');
+ await pa.goto(preview+'/dashboard');await pa.getByRole('heading',{name:'Your purchase is under review.'}).waitFor({timeout:30000});
+ assert.equal((await api(pa,'/api/discovery')).status,403);
+ assert.equal((await api(pa,'/api/discovery','PUT',{})).status,403);
+ assert.equal((await api(pa,'/api/blueprints/'+ia+'/download')).status,404);
+ assert.equal((await api(pa,'/api/blueprint-delivery','POST',{requestReview:true})).status,403);
+ const lock=await api(pa,'/api/blueprint-delivery');assert.equal(lock.body.status,'PAYMENT_REVIEW_REQUIRED');assert.equal(lock.body.downloadAvailable,false);
+ const raw=await req('/rest/v1/discovery_records?select=record',pub,token.data.access_token);assert(raw.ok&&raw.data.length===0,'Held account read saved work directly');
+ const rawPurchase=await req('/rest/v1/purchase_entitlements?select=entitlement',pub,token.data.access_token);assert(rawPurchase.ok&&rawPurchase.data.length===0,'Held account read paid entitlement directly');
+ const ownHold=await req('/rest/v1/dbd_payment_review_holds?select=user_id',pub,token.data.access_token);assert(ownHold.ok&&ownHold.data.length===1&&ownHold.data[0].user_id===a.id,'Hold RLS failed');
+ const alterHold=await req('/rest/v1/dbd_payment_review_holds?user_id=eq.'+a.id,pub,token.data.access_token,'DELETE');assert(!alterHold.ok,'Customer was able to undo payment hold');
+ const preserve=await req('/rest/v1/discovery_records?select=record&user_id=eq.'+a.id,secret,null);assert(preserve.ok&&JSON.stringify(preserve.data).includes(testMarkerA),'Saved work was deleted by hold');
+ const savedPDF=await req('/rest/v1/discovery_blueprint_deliveries?select=status,checksum&id=eq.'+ia,secret,null);assert(savedPDF.ok&&savedPDF.data[0].status==='RELEASED','Historical released PDF was deleted');
+ assert.equal((await api(pb,'/api/blueprints/'+ib+'/download')).status,200,'Another customer affected by held account');
+ console.log('PASS: review hold blocks future PDF delivery, customer direct data access and modification; saved work and released PDF retained; other customer unaffected');
  console.log('PASS: fictional Development fixtures only; no live payment or customer data used');
 }finally{
  await Promise.all(contexts.map(c=>c.close()));await browser.close();

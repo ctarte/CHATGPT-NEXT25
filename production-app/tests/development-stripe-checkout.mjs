@@ -32,8 +32,12 @@ try{
   assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
   users.push({id:created.data.id,email,password,name,tier,amount});
  }
+ const disputeEmail='dbd-'+randomUUID()+'@example.com',disputePassword=randomUUID()+'Aa1!';
+ const disputeUser=await req('/auth/v1/admin/users',secret,null,'POST',{email:disputeEmail,password:disputePassword,email_confirm:true,user_metadata:{full_name:'Fictional Dispute Review'}});
+ assert(disputeUser.ok&&disputeUser.data?.id);
+ const dispute={id:disputeUser.data.id,email:disputeEmail,password:disputePassword,name:'Fictional Dispute Review',tier:'OPPORTUNITY_INTELLIGENCE',amount:99500,dispute:true};
+ const scenarios=[...users,{...users[0],tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE',amount:40000},dispute];users.push(dispute);
  let previousSession=null;
- const scenarios=[...users,{...users[0],tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE',amount:40000}];
  for(const u of scenarios){
   const upgrade=u.tier==='OPPORTUNITY_INTELLIGENCE_UPGRADE';
   const expectedPrior=upgrade?1:0;
@@ -179,7 +183,7 @@ try{
    const amountText=String.fromCharCode(36)+(u.amount/100).toFixed(2);
    const amountVisible=await page.getByText(amountText,{exact:true}).first().isVisible().catch(()=>false);
    assert(amountVisible,'Checkout price mismatch: '+u.tier);
-   await number.fill('4242424242424242');
+   await number.fill(u.dispute?'4061219946393810':'4242424242424242');
    const expiry=await field('#payment-expiryInput,#cardExpiry,input[autocomplete="cc-exp"],input[name="cardExpiry"],input[name="exp-date"],input[placeholder*="MM / YY"]',10000);
    const cvc=await field('#payment-cvcInput,#cardCvc,input[autocomplete="cc-csc"],input[name="cardCvc"],input[name="cvc"],input[placeholder="CVC"]',10000);
    assert(expiry&&cvc,'Card expiry or CVC field not visible');
@@ -247,12 +251,22 @@ try{
    // redirect. Never race that redirect with a forced navigation of the same page.
    await page.waitForURL(target=>target.origin===preview&&target.pathname==='/dashboard'&&target.searchParams.get('checkout')==='returned',{waitUntil:'domcontentloaded',timeout:60000});
    console.log(u.tier+': actual Stripe success return reached the pinned Development dashboard');
+   async function verifyReviewHold(reason){
+    const held=await poll(async()=>{const r=await req('/rest/v1/dbd_payment_review_holds?user_id=eq.'+u.id+'&select=reason',secret,null);assert(r.ok);return r.data?.[0]?.reason===reason?r.data[0]:null},reason==='FULL_REFUND'?480000:120000);
+    assert(held);
+    await statusPage.reload({waitUntil:'domcontentloaded'});await statusPage.getByRole('heading',{name:'Your purchase is under review.'}).waitFor({timeout:30000});
+    const payment=await createCheckout('DISCOVERY');assert.equal(payment.status,403);assert.equal(payment.body.code,'PAYMENT_REVIEW_REQUIRED');
+    const status=await statusPage.evaluate(async()=>{const r=await fetch('/api/discovery/access',{cache:'no-store'});return r.json()});assert.equal(status.hasDiscovery,false);assert.equal(status.hasOpportunityIntelligence,false);
+    const visible=await statusPage.evaluate(async()=>{const r=await fetch('/api/blueprint-delivery',{cache:'no-store'});return r.json()});assert.equal(visible.downloadAvailable,false);assert.equal(visible.status,'PAYMENT_REVIEW_REQUIRED');
+    assert.equal((await ownEntitlements()).length,expectedPrior+1,'Review hold deleted the payment record');
+    console.log('PASS '+reason+': signed Stripe reversal webhook placed account on review hold; paid access, repurchase, and future PDF downloads denied; historical purchase preserved');
+   }
+   if(u.dispute){await verifyReviewHold('DISPUTE');await statusPage.close();continue;}
    // The first returned dashboard can render while fulfillment is in flight.
    // Re-read the verified access in the independent, already authenticated tab.
    await statusPage.reload({waitUntil:'domcontentloaded'});
    const expectedBanner=u.tier==='DISCOVERY'?'DISCOVERY ACCESS':'DISCOVERY + OPPORTUNITY INTELLIGENCE ACCESS';
    await statusPage.getByText(expectedBanner,{exact:true}).waitFor({timeout:30000});
-   await statusPage.close();
    const a=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});
    assert(a.ok&&a.data?.access_token,'Failed to verify fictional signed-in user');
    const visible=await req('/rest/v1/purchase_entitlements?select=user_id,entitlement',pub,a.data.access_token);
@@ -267,6 +281,13 @@ try{
    const duplicate=await createCheckout(u.tier);
    assert(duplicate.status===409&&duplicate.body.code==='ALREADY_PURCHASED','Duplicate purchase not blocked after fulfillment');
    console.log('PASS '+u.tier+': Stripe sandbox payment, signed webhook, correct unique purchase, dashboard access, customer isolation, unreleased Blueprint lock and duplicate-purchase rejection');
+   if(u.tier==='OPPORTUNITY_INTELLIGENCE'&&process.env.DBD_REFUND_ACCEPTANCE==='true'){
+    // Optional real refund acceptance: a separately authorized sandbox operator
+    // refunds this unique fictional transaction while the workflow verifies it.
+    console.log('REFUND_ACCEPTANCE_READY: Robert Hayes fictional sandbox transaction; await authorized sandbox refund.');
+    await verifyReviewHold('FULL_REFUND');
+   }
+   await statusPage.close();
   }finally{await context.close();}
  }
 }finally{
