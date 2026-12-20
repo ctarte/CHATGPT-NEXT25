@@ -44,6 +44,8 @@ export async function POST(req:Request){
   const s=await stripe.checkout.sessions.create({
    mode:"payment",
    adaptive_pricing:{enabled:false},
+   // Scope the approved site branding to this sandbox Checkout session.
+   branding_settings:{display_name:"Discovered by Design™",background_color:"#fbfaf6",button_color:"#08233a",border_style:"rectangular"},
    line_items:[{price:priceId,quantity:1}],
    success_url:`${site}/dashboard?checkout=returned`,
    cancel_url:`${site}/pricing?checkout=cancelled`,
