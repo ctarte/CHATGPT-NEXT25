@@ -18,10 +18,10 @@ function report(outcome:string,status:number,message:string){
 // A review hold is independent of the original paid transaction. Never clear it
 // on a Checkout replay, successful dispute resolution, or later purchase.
 async function recordPaymentReview(stripe:Stripe,event:Stripe.Event){
- let paymentIntent:string|null=null,reason:"FULL_REFUND"|"DISPUTE";
+ let paymentIntent:string|null=null,reason:"FULL_REFUND"|"DISPUTE",objectId:string;
  const idOf=(value:string|{id:string}|null|undefined)=>typeof value==="string"?value:value?.id||null;
  if(event.type==="charge.dispute.created"||event.type==="charge.dispute.funds_withdrawn"){
-  const dispute=event.data.object as Stripe.Dispute;
+  const dispute=event.data.object as Stripe.Dispute;objectId=dispute.id;
   paymentIntent=idOf(dispute.payment_intent);
   if(!paymentIntent){const chargeId=idOf(dispute.charge);if(chargeId)paymentIntent=idOf((await stripe.charges.retrieve(chargeId)).payment_intent)}
   reason="DISPUTE";
@@ -29,7 +29,7 @@ async function recordPaymentReview(stripe:Stripe,event:Stripe.Event){
   const object=event.data.object as Stripe.Charge|Stripe.Refund;
   const chargeId=event.type==="charge.refunded"?object.id:idOf((object as Stripe.Refund).charge);
   if(!chargeId)return report("refund_charge_missing",200,"ok");
-  const charge=await stripe.charges.retrieve(chargeId);
+  const charge=await stripe.charges.retrieve(chargeId);objectId=charge.id;
   if(charge.livemode||!charge.refunded||charge.amount_refunded<charge.amount||charge.amount<=0)return report("refund_not_full",200,"ok");
   // A pending or failed refund is not a confirmed full refund. Sum only
   // successful results and handle pagination, including multiple partials.
@@ -60,7 +60,7 @@ async function recordPaymentReview(stripe:Stripe,event:Stripe.Event){
   userId=matching[0].client_reference_id||undefined;
  }
  if(!userId)return report("review_customer_missing",200,"ok");
- const result=await db.from("dbd_payment_review_holds").upsert({user_id:userId,stripe_payment_intent_id:paymentIntent,stripe_event_id:event.id,reason},{onConflict:"user_id",ignoreDuplicates:true});
+ const result=await db.rpc("dbd_record_payment_review_event",{p_user_id:userId,p_payment_intent_id:paymentIntent,p_event_id:event.id,p_object_id:objectId,p_reason:reason});
  if(result.error){
   // Test account deletion can precede a delayed Stripe event. Do not resurrect it.
   if(result.error.code==="23503")return report("review_customer_deleted",200,"ok");

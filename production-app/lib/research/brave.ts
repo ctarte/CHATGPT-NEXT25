@@ -10,8 +10,8 @@ function publisher(url:string){
 }
 function sourceKind(url:string):RawResearchResult["sourceKind"]{
  const h=(publisher(url)||"").toLowerCase();
- if(/\.gov$|\.gov\./.test(h))return "GOVERNMENT";
- if(/\.edu$|\.edu\./.test(h))return "ACADEMIC";
+ if(/\.gov$/.test(h))return "GOVERNMENT";
+ if(/\.edu$/.test(h))return "ACADEMIC";
  // Recognized job/talent marketplaces are market signals, not primary authorities.
  if(/(^|\.)(linkedin\.com|indeed\.com|glassdoor\.com|ziprecruiter\.com|monster\.com|careerbuilder\.com|dice\.com|wellfound\.com|flexjobs\.com|upwork\.com|fiverr\.com)$/.test(h))return "MARKETPLACE";
  // Established journalism/business publications are useful industry evidence.
@@ -21,19 +21,20 @@ function sourceKind(url:string):RawResearchResult["sourceKind"]{
  return "OTHER";
 }
 async function search(q:string,freshnessDays?:number){
- const key=process.env.BRAVE_SEARCH_API_KEY;
- if(!key)throw new Error("BRAVE_SEARCH_API_KEY is not configured.");
+ // Never fall back to a shared or Production research credential in Development.
+ const key=process.env.VERCEL_ENV==="preview"?process.env.DBD_DEVELOPMENT_BRAVE_SEARCH_API_KEY:process.env.BRAVE_SEARCH_API_KEY;
+ if(!key)throw new Error("Development research service is not configured.");
  const u=new URL("https://api.search.brave.com/res/v1/web/search");
  u.searchParams.set("q",q);u.searchParams.set("count","10");u.searchParams.set("country","US");u.searchParams.set("search_lang","en");u.searchParams.set("safesearch","moderate");u.searchParams.set("text_decorations","false");
  if(freshnessDays&&freshnessDays<=365)u.searchParams.set("freshness",freshnessDays<=1?"pd":freshnessDays<=7?"pw":freshnessDays<=31?"pm":"py");
- const r=await fetch(u,{headers:{Accept:"application/json","X-Subscription-Token":key},cache:"no-store"});
+ const r=await fetch(u,{headers:{Accept:"application/json","X-Subscription-Token":key},cache:"no-store",signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw new Error(`Brave Search failed with status ${r.status}.`);
  return await r.json() as BraveResponse;
 }
 function normalize(data:BraveResponse,relation:RawResearchResult["relation"],retrievedAt:string):RawResearchResult[]{
- return (data.web?.results||[]).filter(x=>x.url&&x.title).map(x=>({
-  title:x.title!,url:x.url!,publisher:publisher(x.url!),publishedAt:x.page_age,retrievedAt,
-  excerpt:x.description,claim:x.description||x.title!,relation,sourceKind:sourceKind(x.url!),basis:"DIRECT"
+ return (data.web?.results||[]).filter(x=>{if(!x.url||!x.title||x.url.length>2000)return false;try{const u=new URL(x.url);return (u.protocol==="https:"||u.protocol==="http:")&&!!u.hostname&&!u.username&&!u.password}catch{return false}}).map(x=>({
+  title:x.title!.slice(0,300),url:x.url!,publisher:publisher(x.url!),publishedAt:x.page_age,retrievedAt,
+  excerpt:x.description?.slice(0,1500),claim:(x.description||x.title!).slice(0,1500),relation,sourceKind:sourceKind(x.url!),basis:"DIRECT"
  }));
 }
 const authoritySearches=(q:string)=>[

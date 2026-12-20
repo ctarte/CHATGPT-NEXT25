@@ -11,7 +11,7 @@ export async function GET(){
   const access=await paidAccess(user.id);
   if(!access.discovery)return json({status:access.reviewHold?"PAYMENT_REVIEW_REQUIRED":"ACCESS_REQUIRED",downloadAvailable:false,requestAvailable:false,message:access.reviewHold?"Your purchase is under review. Your saved Blueprint remains intact.":undefined});
   const name=typeof user.user_metadata?.full_name==="string"?user.user_metadata.full_name:"";
-  const c=await candidate(user.id,name,access.tier,access.paidIds);
+  const c=await candidate(user.id,name,access.tier,access.paidIds,user.app_metadata?.dbd_test_fixture===true);
   const {data:rows,error}=await admin().from(table).select("id,status,source_checksum,requested_at,released_at")
    .eq("user_id",user.id).eq("tier",access.tier).order("requested_at",{ascending:false}).limit(1);
   if(error)throw error;
@@ -36,7 +36,7 @@ export async function POST(req:Request){
   if(data?.requestReview!==true)return json({error:"Confirm that you want to submit your saved Discovery for review."},400);
   const access=await paidAccess(user.id);
   if(!access.discovery)return json({error:"A verified Discovery purchase is required."},403);
-  const c=await candidate(user.id,typeof user.user_metadata?.full_name==="string"?user.user_metadata.full_name:"",access.tier,access.paidIds);
+  const c=await candidate(user.id,typeof user.user_metadata?.full_name==="string"?user.user_metadata.full_name:"",access.tier,access.paidIds,user.app_metadata?.dbd_test_fixture===true);
   if(!c.report||!c.sourceChecksum)return json({error:c.reason||"Complete Discovery first."},409);
   const db=admin();
   const prior=await db.from(table).select("id,status").eq("user_id",user.id).eq("source_checksum",c.sourceChecksum).maybeSingle();

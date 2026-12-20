@@ -6,6 +6,7 @@ import {admin,noStore,sameOrigin} from "@/lib/server/development-admin";
 export {admin,noStore,sameOrigin};
 import {compileDiscoveryReport,RENDERER_VERSION,type DeliveryTier} from "@/lib/report/discovery-pdf";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
+import {verifiedResearchRecord} from "@/lib/server/opportunity-research";
 
 export const table="discovery_blueprint_deliveries";
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,7 +35,7 @@ export async function paidAccess(userId:string){
  const premium=full||(tags.has("DISCOVERY")&&tags.has("OPPORTUNITY_INTELLIGENCE_UPGRADE"));
  return {discovery,premium,paidIds:(data||[]).map(x=>x.id),tier:(premium?"OPPORTUNITY_INTELLIGENCE":"DISCOVERY") as DeliveryTier,reviewHold:false};
 }
-export async function candidate(userId:string,name:string,tier:DeliveryTier,paidIds:string[]){
+export async function candidate(userId:string,name:string,tier:DeliveryTier,paidIds:string[],allowFixture=false){
  if(!paidIds.length)return {reason:"A verified purchase is required.",report:null,sourceChecksum:null};
  const db=admin();
  const {data:participation,error:ledgerError}=await db.from("discovery_participations").select("id")
@@ -44,7 +45,9 @@ export async function candidate(userId:string,name:string,tier:DeliveryTier,paid
  const {data,error}=await db.from("discovery_records").select("record").eq("user_id",userId).maybeSingle();
  if(error)throw error;
  if(!data?.record)return {reason:"Complete your saved Discovery before requesting final review.",report:null,sourceChecksum:null};
- const result=compileDiscoveryReport(data.record as DiscoveryRecord,name,tier);
+ const record=data.record as DiscoveryRecord;
+ const verified=tier==="OPPORTUNITY_INTELLIGENCE"?await verifiedResearchRecord(record,userId,allowFixture):{...record,evidenceDossiers:{},readiness:{},decisionBriefs:{}};
+ const result=compileDiscoveryReport(verified,name,tier);
  return {...result,sourceChecksum:result.report?digest(JSON.stringify({renderer:RENDERER_VERSION,report:result.report})):null};
 }
 export function pdfResponse(row:{pdf_base64:string;checksum:string},draft=false){
