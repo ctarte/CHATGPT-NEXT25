@@ -40,6 +40,10 @@ const opportunityTerms=(query:ResearchQuery)=>{
 
 export function evaluateResearchResult(query:ResearchQuery,result:RawResearchResult):ClaimEvaluation{
  const text=`${result.title} ${result.excerpt||""} ${result.claim||""}`;
+ // General methodological guidance is useful context, not evidence of the
+ // particular niche's buyers, demand, competition or economics.
+ if(/\/business-guide\/|\/counseling\//i.test(result.url)&&/\.sba\.gov$|^sba\.gov$/i.test(result.publisher||""))
+  return {relation:"CONTEXT",confidence:"LOW",rationale:"General business planning guidance, not direct evidence about this opportunity."};
  const relevance=overlap(query.question+" "+query.searches.join(" "),text);
  const coreTerms=opportunityTerms(query);
  const textTerms=words(text);
