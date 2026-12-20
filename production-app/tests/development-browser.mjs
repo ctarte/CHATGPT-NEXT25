@@ -266,12 +266,21 @@ try{
 
     }
     if(viewport.width===1440){
-     // With fulfillment deliberately disabled, verify correct test price
-     // configuration before refusing to create a payable session.
+     // Sandbox fulfillment has now been explicitly enabled. Verify an actual
+     // test-only checkout is created but no purchase is granted before payment.
      const tier=u.signal==='Independence'?'DISCOVERY':'OPPORTUNITY_INTELLIGENCE';
-     const checkout=await page.evaluate(async tier=>{const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier})});return {status:r.status,code:(await r.json()).code};},tier);
-     console.log(tier+' checkout preflight: HTTP '+checkout.status+' code='+checkout.code);
-     if(checkout.status!==503||checkout.code!=='FULFILLMENT_NOT_READY')preflightFailures.push(tier+' '+checkout.status+' '+checkout.code);
+     const checkout=await page.evaluate(async tier=>{
+      const r=await fetch('/api/checkout/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier})});
+      const j=await r.json();let sessionId=null;
+      try{const url=new URL(j.checkoutUrl);if(url.origin==='https://checkout.stripe.com')sessionId=url.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0]||null}catch{}
+      if(r.status!==200||!sessionId)return {status:r.status,code:j.code,testOnly:false};
+      const s=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});
+      const state=await s.json();return {status:r.status,testOnly:s.status===200&&state.checkoutStatus==='open'&&state.paymentStatus==='unpaid'&&state.amount===(tier==='DISCOVERY'?59500:99500)};
+     },tier);
+     console.log(tier+' checkout preflight: HTTP '+checkout.status+' verified open/unpaid sandbox='+checkout.testOnly);
+     if(checkout.status!==200||!checkout.testOnly)preflightFailures.push(tier+' '+checkout.status+' '+checkout.code);
+     const entitlements=await req('/rest/v1/purchase_entitlements?user_id=eq.'+u.id+'&select=id',secret,null);
+     assert(entitlements.ok&&entitlements.data.length===0,'Unpaid checkout granted access');
     }
    }finally{await context.close();}
   }

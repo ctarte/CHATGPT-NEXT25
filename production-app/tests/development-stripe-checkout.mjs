@@ -46,12 +46,20 @@ try{
     else await route.abort();
    });
    const page=await context.newPage();
-   await page.goto(preview+'/auth/sign-in');
+   if(u.tier==='DISCOVERY'){
+    await page.goto(preview+'/pricing');
+    await page.getByRole('button',{name:'Continue to secure checkout →',exact:true}).first().click();
+    await page.waitForURL(preview+'/auth/sign-in?returnTo=pricing',{timeout:30000});
+   }else await page.goto(preview+'/auth/sign-in');
    let form=page.locator('form.signin-form').filter({has:page.getByRole('button',{name:'Sign in securely'})});
    await form.getByLabel('Email address',{exact:true}).fill(u.email);
    await form.getByLabel('Password',{exact:true}).fill(u.password);
    await page.getByRole('button',{name:'Sign in securely'}).click();
-   await page.waitForURL(preview+'/dashboard',{timeout:30000});
+   if(u.tier==='DISCOVERY'){
+    await page.waitForURL(preview+'/pricing',{timeout:30000});
+    console.log('PASS: signed-out purchase routes through sign-in and returns to pricing');
+    await page.goto(preview+'/dashboard',{waitUntil:'domcontentloaded'});
+   }else await page.waitForURL(preview+'/dashboard',{timeout:30000});
    const paidBanner=page.getByText(/^(FOUNDING CLIENT ACCESS|DISCOVERY ACCESS|DISCOVERY \+ OPPORTUNITY INTELLIGENCE ACCESS)$/);
    async function ownEntitlements(){
     const a=await req('/rest/v1/purchase_entitlements?user_id=eq.'+u.id+'&select=user_id,entitlement,stripe_session_id,payment_status,price_id',secret,null);
@@ -73,9 +81,16 @@ try{
     const foreign=await page.evaluate(async sessionId=>{const r=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});return r.status},previousSession);
     assert.equal(foreign,404,'A customer could see another Stripe session');
    }
+   let switchedSessionId=null;
    if(u.tier==='DISCOVERY'){
-    const cancelled=await createCheckout('DISCOVERY');
-    assert.equal(cancelled.status,200,'Unable to create cancellable test checkout');
+    const simultaneously=await Promise.all([createCheckout('DISCOVERY'),createCheckout('DISCOVERY')]);
+    assert(simultaneously.every(a=>a.status===200||a.status===409),'Unexpected concurrent checkout error');
+    const successful=simultaneously.filter(a=>a.status===200);
+    assert(successful.length>=1&&new Set(successful.map(a=>a.body.checkoutUrl)).size===1,'Concurrent checkout created multiple payable sessions');
+    const cancelled=successful[0];
+    const resumed=await createCheckout('DISCOVERY');
+    assert.equal(resumed.body.checkoutUrl,cancelled.body.checkoutUrl,'Same-tier checkout did not reuse its session');
+    console.log('PASS: concurrent purchase attempts and retries share a single payable session');
     const cancelledUrl=new URL(cancelled.body.checkoutUrl);
     assert(cancelledUrl.origin==='https://checkout.stripe.com'&&cancelledUrl.pathname.includes('cs_test_'),'Refused non-sandbox cancellation');
     const cancelledId=cancelledUrl.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];
@@ -89,6 +104,12 @@ try{
     assert(cancelledStatus.status===200&&cancelledStatus.body.paymentStatus==='unpaid','Cancelled checkout was not unpaid');
     assert.equal((await ownEntitlements()).length,0,'Cancelled checkout granted access');
     console.log('PASS: actual Stripe cancellation return, unpaid status, and no entitlement');
+    const switched=await createCheckout('OPPORTUNITY_INTELLIGENCE');
+    assert.equal(switched.status,200,'Package switching failed: '+switched.body.code);
+    const switchedURL=new URL(switched.body.checkoutUrl);assert(switchedURL.origin==='https://checkout.stripe.com');
+    switchedSessionId=switchedURL.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];assert(switchedSessionId&&switchedSessionId!==cancelledId);
+    const state=await page.evaluate(async sessionId=>{const r=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});return r.json()},cancelledId);
+    assert(state.checkoutStatus==='expired'&&state.paymentStatus==='unpaid','Previous overlapping checkout was not safely expired');
    }
    const checkout=await createCheckout(u.tier);
    assert(checkout.status===200,'Sandbox checkout creation failed: '+checkout.status+' '+checkout.body.code);
@@ -96,7 +117,12 @@ try{
    assert(url.origin==='https://checkout.stripe.com'&&url.pathname.includes('cs_test_'),'Refused non-test or unrecognized Checkout session');
    const sessionId=url.pathname.match(/cs_test_[A-Za-z0-9]+/)?.[0];
    assert(sessionId,'No test session identifier');
-   if(u.tier==='DISCOVERY')previousSession=sessionId;
+   if(u.tier==='DISCOVERY'){
+    previousSession=sessionId;
+    const state=await page.evaluate(async sessionId=>{const r=await fetch('/api/checkout/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});return r.json()},switchedSessionId);
+    assert(state.checkoutStatus==='expired'&&state.paymentStatus==='unpaid','Switching back left another package payable');
+    console.log('PASS: switching package expires each previous unpaid Checkout session');
+   }
    console.log(u.tier+': verified cs_test checkout session created');
    const statusPage=await context.newPage();
    await statusPage.goto(preview+'/dashboard');
@@ -231,6 +257,8 @@ try{
    assert(a.ok&&a.data?.access_token,'Failed to verify fictional signed-in user');
    const visible=await req('/rest/v1/purchase_entitlements?select=user_id,entitlement',pub,a.data.access_token);
    assert(visible.ok&&visible.data.length===expectedPrior+1&&visible.data.every(e=>e.user_id===u.id)&&visible.data.some(e=>e.entitlement===u.tier),'Paid customer could not see only own entitlement');
+   const privateAttempts=await req('/rest/v1/dbd_checkout_attempts?select=session_id',pub,a.data.access_token);
+   assert(!privateAttempts.ok,'Customer can query server-only checkout reservations');
    const other=users.find(v=>v.id!==u.id);
    const foreign=await req('/rest/v1/purchase_entitlements?select=entitlement&user_id=eq.'+other.id,pub,a.data.access_token);
    assert(foreign.ok&&foreign.data.length===0,'Cross-customer paid access exposed');
