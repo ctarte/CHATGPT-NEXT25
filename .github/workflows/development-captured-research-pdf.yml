@@ -1,0 +1,63 @@
+name: Development captured real research PDF replay (no provider calls)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/checkout-entitlements-blueprint-review
+    paths:
+      - '.github/workflows/development-captured-research-pdf.yml'
+      - 'production-app/tests/development-captured-research-pdf.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: development-captured-research-pdf
+  cancel-in-progress: false
+jobs:
+  live-research:
+    if: github.ref == 'refs/heads/work/checkout-entitlements-blueprint-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      DBD_PREVIEW_URL: https://chatgpt-next-25-ja35xg10s-ct-next-25.vercel.app
+      DBD_EXPECTED_APP_COMMIT: de49e421b541b82f63fa50af09b2d1e8242a01f3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2
+        working-directory: production-app
+      - run: npx playwright install --with-deps chromium
+        working-directory: production-app
+      - name: Install text extraction for PDF content verification
+        run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Wait for pinned Development deployment
+        shell: bash
+        run: |
+          echo "Target: $DBD_PREVIEW_URL ($DBD_EXPECTED_APP_COMMIT)"
+          test -n "$VERCEL_AUTOMATION_BYPASS_SECRET"
+          for attempt in $(seq 1 36); do
+            if curl -fsS --max-time 20 -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" "$DBD_PREVIEW_URL/" 2>/dev/null | grep -Eiq 'DISCOVERED|Think Tank'; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: fictional-live-research-qa
+          run-id: 50647168231
+          github-token: ${{ github.token }}
+          path: production-app/captured-brave
+      - run: node tests/development-captured-research-pdf.mjs
+        working-directory: production-app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fictional-captured-research-pdf
+          path: production-app/live-research-qa/
+          if-no-files-found: ignore
+          retention-days: 7
