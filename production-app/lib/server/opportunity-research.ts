@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {admin} from "@/lib/server/development-admin";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 import type {LiveIntelligencePackage} from "@/lib/discovery/liveIntelligenceWorkflow";
-type EvidencePatch=Pick<LiveIntelligencePackage,"dossier","readiness","decisionBrief">;
+type EvidencePatch=Pick<LiveIntelligencePackage,"dossier"|"readiness"|"decisionBrief">;
 function canonical(value:unknown):string{
  if(value===null||typeof value!=="object")return JSON.stringify(value)??"null";
  if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";

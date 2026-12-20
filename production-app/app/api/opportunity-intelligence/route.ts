@@ -34,7 +34,7 @@ export async function POST(req:Request){
   const match=possibilityUniverse.find(p=>p.title===opportunity);
   const expected=match?.world==="CAREER"?"CAREER":match?.world==="BUSINESS"?"BUSINESS":"BOTH";
   if(path!==expected)return response({error:"The research pathway does not match this direction."},400);
-  if(process.env.VERCEL_ENV!=="preview"||!process.env.DBD_DEVELOPMENT_BRAVE_SEARCH_API_KEY)
+  if(user.app_metadata?.dbd_test_fixture===true||process.env.VERCEL_ENV!=="preview"||!process.env.DBD_DEVELOPMENT_BRAVE_SEARCH_API_KEY)
    return response({error:"The isolated research service is not configured. Your Discovery remains saved.",code:"RESEARCH_SERVICE_UNAVAILABLE"},503);
   const db=admin();
   userId=user.id;requestId=randomUUID();
