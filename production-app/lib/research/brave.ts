@@ -20,9 +20,7 @@ function sourceKind(url:string):RawResearchResult["sourceKind"]{
  if(/(^|\.)(shrm\.org|ama\.org|aicpa-cima\.com|aicpa\.org|cfainstitute\.org|pmi\.org|score\.org)$/.test(h))return "TRADE";
  return "OTHER";
 }
-async function search(q:string,freshnessDays?:number){
- // Never fall back to a shared or Production research credential in Development.
- const key=process.env.VERCEL_ENV==="preview"?process.env.DBD_DEVELOPMENT_BRAVE_SEARCH_API_KEY:process.env.BRAVE_SEARCH_API_KEY;
+async function search(key:string,q:string,freshnessDays?:number){
  if(!key)throw new Error("Development research service is not configured.");
  const u=new URL("https://api.search.brave.com/res/v1/web/search");
  u.searchParams.set("q",q);u.searchParams.set("count","10");u.searchParams.set("country","US");u.searchParams.set("search_lang","en");u.searchParams.set("safesearch","moderate");u.searchParams.set("text_decorations","false");
@@ -42,15 +40,28 @@ const authoritySearches=(q:string)=>[
  `${q} site:.edu`
 ];
 
-export const braveResearchProvider:ResearchProvider=async ({searches,contradictionSearch,freshnessDays,preferredAuthorities})=>{
+export function createBraveResearchProvider(key:string,oneShot?:{beforeCall:(count:number)=>Promise<void>}):ResearchProvider{
+ let count=0,lastStart=0;
+ async function get(q:string,freshnessDays?:number){
+  if(oneShot){
+   if(count>=28)throw new Error("Research QA call budget exhausted.");
+   const pause=Math.max(0,lastStart+1100-Date.now());if(pause)await new Promise(resolve=>setTimeout(resolve,pause));
+   await oneShot.beforeCall(++count);lastStart=Date.now();
+  }
+  return search(key,q,freshnessDays);
+ }
+ return async ({searches,contradictionSearch,freshnessDays,preferredAuthorities})=>{
  const retrievedAt=new Date().toISOString();
  const authorityQueries=(preferredAuthorities||[]).some(a=>a==="PRIMARY"||a==="AUTHORITATIVE")
   ? authoritySearches(searches[0]).slice(0,2):[];
- const primaryQueries=[...authorityQueries,...searches].slice(0,3);
- const primary=await Promise.all(primaryQueries.map(q=>search(q,freshnessDays)));
+ const primaryQueries=oneShot?[searches[0],...(authorityQueries.length?[authorityQueries[0]]:[])]:[...authorityQueries,...searches].slice(0,3);
+ const primary:BraveResponse[]=[];
+ if(oneShot){for(const q of primaryQueries)primary.push(await get(q,freshnessDays))}
+ else primary.push(...await Promise.all(primaryQueries.map(q=>get(q,freshnessDays))));
  // Retrieval only supplies candidates. The claim evaluator decides whether each result supports,
  // challenges, or merely contextualizes the research question.
  const primaryCandidates=primary.flatMap(x=>normalize(x,"CONTEXT",retrievedAt));
- const contradictionCandidates=contradictionSearch?normalize(await search(contradictionSearch,freshnessDays),"CONTEXT",retrievedAt):[];
+ const contradictionCandidates=contradictionSearch?normalize(await get(contradictionSearch,freshnessDays),"CONTEXT",retrievedAt):[];
  return [...primaryCandidates,...contradictionCandidates];
-};
+ };
+}

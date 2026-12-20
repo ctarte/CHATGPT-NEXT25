@@ -67,11 +67,14 @@ function economicsQueries(opportunity:string,path:ResearchPlan["path"],year:numb
 export function buildResearchPlan(opportunity:string,path:ResearchPlan["path"],now=new Date()):ResearchPlan{
  const year=now.getUTCFullYear();
  const category=classify(opportunity,path);
+ // The personalized label is not a standard occupation. Use a precise adjacent
+ // industry search phrase, without altering the customer's saved direction.
+ const searchTitle=opportunity==="Specialty Research & Insight Practice"?"market research consulting":opportunity;
  const specific=path==="BOTH"
   ?[
-    ...categoryQueries("EMPLOYMENT",opportunity,year).map(q=>({...q,scope:"CAREER" as const})),
-    ...categoryQueries("SERVICE_BUSINESS",opportunity,year).map(q=>({...q,scope:"BUSINESS" as const}))
+    ...categoryQueries("EMPLOYMENT",searchTitle,year).map(q=>({...q,scope:"CAREER" as const})),
+    ...categoryQueries("SERVICE_BUSINESS",searchTitle,year).map(q=>({...q,scope:"BUSINESS" as const}))
    ]
-  :categoryQueries(category,opportunity,year).map(q=>({...q,scope:path as "CAREER"|"BUSINESS"}));
- return {opportunity,path,category,queries:[...base(opportunity,year).map(q=>({...q,scope:"SHARED" as const})),...economicsQueries(opportunity,path,year),...specific,{lens:"COUNTER_EVIDENCE",scope:"SHARED",question:"What would make us stop pursuing this version?",searches:[`${opportunity} failure challenges complaints declining demand`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${opportunity} evidence of durable demand growth`}]};
+  :categoryQueries(category,searchTitle,year).map(q=>({...q,scope:path as "CAREER"|"BUSINESS"}));
+ return {opportunity,path,category,queries:[...base(searchTitle,year).map(q=>({...q,scope:"SHARED" as const})),...economicsQueries(searchTitle,path,year),...specific,{lens:"COUNTER_EVIDENCE",scope:"SHARED",question:"What would make us stop pursuing this version?",searches:[`${searchTitle} failure challenges complaints declining demand`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${searchTitle} evidence of durable demand growth`}]};
 }
