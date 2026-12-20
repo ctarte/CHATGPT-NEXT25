@@ -35,7 +35,7 @@ export default async function Dashboard(){
    <div className="dash-field"><div><p className="eyebrow">DIRECTIONS WORTH EXPLORING</p><h2>Ideas you have kept in view as your field takes shape.</h2></div><div className="dash-possibilities">{field.length?field.map(x=>{const p=possibilityUniverse.find(p=>p.title===x);return <div key={x}><strong>{x}</strong>{p&&<><p>{p.desc}</p><details><summary>Practical details</summary><p>{p.activities}</p><p>{p.audience}</p><p>{p.incomeModel}</p><p>First step: {p.experiment}</p></details></>}</div>}):<span>Your field will appear here as you react to directions.</span>}</div></div>
 
    <div className="dash-actions"><Link className="button dark-button" href="/start">Continue discovering →</Link><Link className="button outline-button" href="/dashboard/field">Explore my field →</Link><Link className="button outline-button" href="/blueprint">View my Blueprint →</Link></div>
-   <div className="dash-note"><b>YOUR PERSONALIZED BLUEPRINT · {blueprintStatus}</b><p>{record?"Your working Blueprint reflects your saved Discovery. It is not a finalized or approved PDF. Continue refining your directions before final delivery.":"Your Blueprint begins with Discovery. Start when you are ready; no final document has been issued yet."}</p></div>
+   <div className="dash-note"><b>YOUR PERSONALIZED BLUEPRINT · {blueprintStatus}</b><p>{record?"Your working Blueprint reflects your saved Discovery. Open My Blueprint to check its final review and PDF delivery status.":"Your Blueprint begins with Discovery. Start when you are ready; no final document has been issued yet."}</p></div>
   </section>
  </main>
 }

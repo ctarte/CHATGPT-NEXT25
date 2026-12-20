@@ -14,7 +14,8 @@
     "react": "latest",
     "react-dom": "latest",
     "server-only": "latest",
-    "stripe": "latest"
+    "stripe": "latest",
+    "pdf-lib": "1.17.1"
   },
   "devDependencies": {
     "@types/node": "latest",

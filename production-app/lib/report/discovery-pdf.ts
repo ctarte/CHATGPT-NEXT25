@@ -1,0 +1,120 @@
+import "server-only";
+import {PDFDocument,StandardFonts,rgb,type PDFFont,type PDFPage} from "pdf-lib";
+import {possibilityUniverse} from "@/lib/discovery/possibilities";
+import {keptFieldTitles} from "@/lib/discovery/fieldActions";
+import type {DiscoveryRecord} from "@/lib/discovery/record";
+
+export const RENDERER_VERSION="dbd-discovery-pdf-v1";
+export type DeliveryTier="DISCOVERY"|"OPPORTUNITY_INTELLIGENCE";
+type Chapter={title:string;paragraphs:string[]};
+export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[]};
+const text=(value:unknown):string=>typeof value==="string"?value.replace(/[\u0000-\u001f\u007f]/g," ").trim():"";
+const texts=(value:unknown):string[]=>Array.isArray(value)?value.map(text).filter(Boolean):[];
+const values=(value:unknown):unknown[]=>value&&typeof value==="object"&&!Array.isArray(value)?Object.values(value):[];
+const object=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
+const unique=(items:string[])=>[...new Set(items.filter(Boolean))];
+
+export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:DeliveryTier):{report:ReportContent|null;reason?:string}{
+ const signals=texts(record.wantMore),avoid=texts(record.wantLess);
+ const field=keptFieldTitles(record).map(text).filter(Boolean);
+ const experiments=(Array.isArray(record.experiments)?record.experiments:[]).map(object).filter(e=>text(e.possibility)&&text(e.test));
+ if(!signals.length||!avoid.length||!Object.keys(object(record.reactions)).length||!field.length||!experiments.length)
+  return {report:null,reason:"Complete your preferences, reactions, a direction worth exploring and a practical experiment."};
+ const knowledge=unique(values(record.knowledge).map(text));
+ const dossiers=object(record.evidenceDossiers),decisions=object(record.decisionBriefs);
+ const research=field.filter(t=>Array.isArray(object(dossiers[t]).items)&&
+  (object(dossiers[t]).items as unknown[]).some(i=>Array.isArray(object(i).sources)&&(object(i).sources as unknown[]).length>0)&&text(object(decisions[t]).nextStep));
+ if(tier==="OPPORTUNITY_INTELLIGENCE"&&!research.length)
+  return {report:null,reason:"Investigate at least one direction through Opportunity Intelligence and save the decision brief before requesting the final PDF."};
+ const firstExperiment=experiments[0];
+ const sections:Chapter[]=[
+ {title:"Your Discovery summary",paragraphs:[
+  "Your stated priorities: "+signals.join(" · ")+".",
+  "Conditions you prefer not to recreate: "+avoid.join(" · ")+".",
+  "Directions you kept in view: "+field.join(" · ")+".",
+  "The strongest next step is to test a direction in a controlled way: "+text(firstExperiment.test)+".",
+  "These are signals from your saved Discovery, not a job placement, personality diagnosis or guarantee of business success."]},
+ {title:"What we discovered",paragraphs:[text(record.startingPoint)? "Your starting point: "+text(record.startingPoint):"",...signals.map(t=>"You want more of: "+t),...avoid.map(t=>"You want less of: "+t)].filter(Boolean)},
+ {title:"Your emerging profile and experience",paragraphs:knowledge.length?knowledge.map(t=>"In your own words: "+t):["No additional experience reflections were saved. The report does not infer expertise or credentials you have not identified."]},
+ {title:"Possibilities worth exploring",paragraphs:field.flatMap(title=>{
+  const p=possibilityUniverse.find(x=>x.title===title);
+  return p?[title,p.desc,"What you would do: "+p.activities,"Who might need this: "+p.audience,"Possible income model (not a forecast): "+p.incomeModel,"Entry considerations: "+p.entry,"What to watch: "+p.watch,"First experiment: "+p.experiment]:[title,"A direction you identified. The practical activities, market, requirements and economics still need investigation."];
+ })},
+ {title:"The unexpected",paragraphs:field.filter(t=>possibilityUniverse.find(p=>p.title===t)?.lane==="SURPRISE ME").length?field.filter(t=>possibilityUniverse.find(p=>p.title===t)?.lane==="SURPRISE ME"):["No deliberately unexpected direction was retained. This is not a verdict on your potential."]},
+ {title:"Questions still worth answering",paragraphs:[...unique(values(record.rejectionReasons).flatMap(texts)).map(t=>"What would resolve this concern, or confirm that it should remain a condition to avoid? "+t),"What evidence would show a direction has genuine demand, workable economics and a fit with your preferred conditions? Do not assume these are proven."]},
+ {title:"Experiments",paragraphs:experiments.flatMap(e=>[text(e.possibility), "Test: "+text(e.test), ...texts(e.learning).map(t=>"What you want to learn: "+t),text(e.time)?"Time frame: "+text(e.time):"",text(e.status)?"Recorded status: "+text(e.status):""].filter(Boolean))}
+ ];
+ if(tier==="OPPORTUNITY_INTELLIGENCE"){
+  sections.push({title:"Opportunity Intelligence and decision briefs",paragraphs:research.flatMap(t=>{
+   const d=object(decisions[t]), items=object(dossiers[t]).items as unknown[];
+   return [t,"Current assessment: "+text(d.status),text(d.thesis),
+    ...texts(d.encouraging).map(x=>"Encouraging evidence: "+x),
+    ...texts(d.needsProof).map(x=>"Still needs proof: "+x),
+    ...texts(d.changeOurMind).map(x=>"What could change our mind: "+x),
+    "Next step: "+text(d.nextStep),
+    ...items.map(object).flatMap(i=>[text(i.lens)+" · "+text(i.status)+": "+(text(i.finding)||text(i.question)),text(i.uncertainty)?"Uncertainty: "+text(i.uncertainty):"",...(Array.isArray(i.sources)?i.sources:[]).map(object).map(s=>"Source: "+text(s.label)+" · "+text(s.url)+(text(s.checkedAt)?" · Checked: "+text(s.checkedAt):""))]).filter(Boolean),
+    "Source-backed findings must be checked during review. No evidence guarantees demand, earnings, credentials or a successful outcome."].filter(Boolean)
+  })});
+ }
+ sections.push({title:"Your next 90 days",paragraphs:[
+ "Days 1–30: explore "+text(firstExperiment.possibility)+" and carry out your proposed test: "+text(firstExperiment.test)+". Keep the commitment small and record what you learn.",
+ "Days 31–60: compare the response with your desired conditions. Speak with relevant people and investigate the market, costs and requirements before investing more.",
+ "Days 61–90: review the evidence. Decide whether to expand a controlled experiment, adjust the direction or return to Discovery. Do not force a decision unsupported by evidence.",
+ "Your personal Think Tank. Discover what’s next for you."]});
+ return {report:{name:text(name)||"Your personal Discovery",tier,chapters:sections}};
+}
+
+export async function renderDiscoveryPDF(report:ReportContent){
+ const doc=await PDFDocument.create();
+ doc.setTitle("Your Personalized Blueprint | Discovered by Design");
+ doc.setAuthor("Discovered by Design");doc.setSubject("Private personalized Discovery report");
+ const serif=await doc.embedFont(StandardFonts.TimesRoman),sans=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
+ const navy=rgb(.031,.137,.227),gold=rgb(.655,.478,.184),ink=rgb(.08,.18,.26);
+ const W=612,H=792,M=52,WIDTH=W-M*2;
+ let page:PDFPage=doc.addPage([W,H]),y=H-M;
+ function header(){
+  page.drawText("DISCOVERED BY DESIGN™",{x:M,y:H-36,font:bold,size:11,color:navy});
+  page.drawLine({start:{x:M,y:H-43},end:{x:W-M,y:H-43},thickness:1,color:gold});
+  y=H-70;
+ }
+ header();
+ function nextPage(){page=doc.addPage([W,H]);header()}
+ function wrap(value:string,font:PDFFont,size:number){
+  const lines:string[]=[];let line="";
+  // Width is measured before drawing; long tokens (including source URLs)
+  // break at character boundaries, not beyond the page margin.
+  for(const word of value.split(/\s+/)){
+   if(!word)continue;
+   if(font.widthOfTextAtSize(word,size)>WIDTH){
+    if(line){lines.push(line);line=""}
+    let token="";
+    for(const c of word){if(token&&font.widthOfTextAtSize(token+c,size)>WIDTH){lines.push(token);token=""}token+=c}
+    line=token;continue;
+   }
+   const proposed=line?line+" "+word:word;
+   if(font.widthOfTextAtSize(proposed,size)>WIDTH){lines.push(line);line=word}else line=proposed;
+  }
+  if(line)lines.push(line);return lines;
+ }
+ function block(value:string,font:PDFFont,size:number,leading:number,color=ink,gap=8){
+  for(const line of wrap(value,font,size)){if(y<70)nextPage();page.drawText(line,{x:M,y,font,size,color});y-=leading}y-=gap;
+ }
+ block("Your Personalized Blueprint",serif,32,37,navy,7);
+ block(report.name,serif,22,26,navy,6);
+ block(report.tier==="DISCOVERY"?"Discovery":"Discovery + Opportunity Intelligence",bold,12,16,gold,12);
+ block("CONFIDENTIAL · For the customer’s personal review",sans,11,16,ink,18);
+ for(const [i,chapter] of report.chapters.entries()){
+  if(y<135)nextPage();
+  block(String(i+1).padStart(2,"0")+"  "+chapter.title,serif,19,23,navy,9);
+  for(const paragraph of chapter.paragraphs)block(paragraph,sans,11.5,16,ink,7);
+  y-=12;
+ }
+ const pages=doc.getPages();
+ if(pages.length>100)throw new Error("REPORT_TOO_LONG");
+ pages.forEach((p,i)=>{
+  p.drawLine({start:{x:M,y:48},end:{x:W-M,y:48},thickness:.5,color:gold});
+  p.drawText("Private and confidential",{x:M,y:31,font:sans,size:9,color:ink});
+  p.drawText(String(i+1)+" / "+String(pages.length),{x:W-M-42,y:31,font:sans,size:9,color:ink});
+ });
+ return doc.save();
+}
