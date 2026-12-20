@@ -36,7 +36,7 @@ try{
  const disputeUser=await req('/auth/v1/admin/users',secret,null,'POST',{email:disputeEmail,password:disputePassword,email_confirm:true,user_metadata:{full_name:'Fictional Dispute Review'}});
  assert(disputeUser.ok&&disputeUser.data?.id);
  const dispute={id:disputeUser.data.id,email:disputeEmail,password:disputePassword,name:'Fictional Dispute Review',tier:'OPPORTUNITY_INTELLIGENCE',amount:99500,dispute:true};
- const scenarios=[...users,{...users[0],tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE',amount:40000},dispute];users.push(dispute);
+ const scenarios=process.env.DBD_DISPUTE_ONLY==='true'?[dispute]:[users[0],{...users[0],tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE',amount:40000},dispute,users[1]];users.push(dispute);
  let previousSession=null;
  for(const u of scenarios){
   const upgrade=u.tier==='OPPORTUNITY_INTELLIGENCE_UPGRADE';

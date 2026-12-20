@@ -1,0 +1,46 @@
+name: Development Stripe dispute acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/checkout-entitlements-blueprint-review
+    paths:
+      - '.github/workflows/development-stripe-dispute.yml'
+permissions:
+  contents: read
+concurrency:
+  group: development-stripe-sandbox-dispute
+  cancel-in-progress: false
+jobs:
+  sandbox-payments:
+    if: github.ref == 'refs/heads/work/checkout-entitlements-blueprint-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      DBD_PREVIEW_URL: https://chatgpt-next-25-hoc43v4rm-ct-next-25.vercel.app
+      DBD_DISPUTE_ONLY: 'true'
+      DBD_EXPECTED_APP_COMMIT: 246c5c0bc2ed0febfed603c9ff2f5d06b4ac7a3b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2
+        working-directory: production-app
+      - run: npx playwright install --with-deps chromium
+        working-directory: production-app
+      - name: Wait for pinned Development deployment
+        shell: bash
+        run: |
+          echo "Target: $DBD_PREVIEW_URL ($DBD_EXPECTED_APP_COMMIT)"
+          test -n "$VERCEL_AUTOMATION_BYPASS_SECRET"
+          for attempt in $(seq 1 36); do
+            if curl -fsS --max-time 20 -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" "$DBD_PREVIEW_URL/" 2>/dev/null | grep -Eiq 'DISCOVERED|Think Tank'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Development preview unavailable; sandbox checkout not attempted"
+          exit 1
+      - run: node tests/development-stripe-checkout.mjs
+        working-directory: production-app
