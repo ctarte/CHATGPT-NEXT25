@@ -32,11 +32,13 @@ async function search(key:string,q:string,freshnessDays?:number){
 function normalize(data:BraveResponse,relation:RawResearchResult["relation"],retrievedAt:string):RawResearchResult[]{
  return (data.web?.results||[]).filter(x=>{if(!x.url||!x.title||x.url.length>2000)return false;try{const u=new URL(x.url);return (u.protocol==="https:"||u.protocol==="http:")&&!!u.hostname&&!u.username&&!u.password}catch{return false}}).map(x=>({
   title:x.title!.slice(0,300),url:x.url!,publisher:publisher(x.url!),publishedAt:x.page_age,retrievedAt,
-  excerpt:x.description?.slice(0,1500),claim:(x.description||x.title!).slice(0,1500),relation,sourceKind:sourceKind(x.url!),basis:"DIRECT"
+  excerpt:x.description?.slice(0,1500),claim:(x.description||x.title!).slice(0,1500),relation,sourceKind:sourceKind(x.url!),basis:"INFERRED"
  }));
 }
-const authoritySearches=(q:string)=>[
- `${q} site:bls.gov OR site:census.gov OR site:bea.gov OR site:sba.gov`,
+const authoritySearches=(q:string,lens:string,path:string,scope?:string)=>[
+ path==="BUSINESS"||scope==="BUSINESS"
+  ? (lens==="MARKET"||lens==="BUYER"||lens==="ENTRY"?`${q} site:gov`:`${q} site:census.gov OR site:bea.gov OR site:sba.gov`)
+  : `${q} site:bls.gov OR site:census.gov OR site:bea.gov OR site:sba.gov`,
  `${q} site:.edu`
 ];
 
@@ -50,11 +52,11 @@ export function createBraveResearchProvider(key:string,oneShot?:{beforeCall:(cou
   }
   return search(key,q,freshnessDays);
  }
- return async ({searches,contradictionSearch,freshnessDays,preferredAuthorities})=>{
+ return async ({searches,contradictionSearch,freshnessDays,preferredAuthorities,lens,path,scope})=>{
  const retrievedAt=new Date().toISOString();
  const authorityQueries=(preferredAuthorities||[]).some(a=>a==="PRIMARY"||a==="AUTHORITATIVE")
-  ? authoritySearches(searches[0]).slice(0,2):[];
- const primaryQueries=oneShot?[searches[0],...(authorityQueries.length?[authorityQueries[0]]:[])]:[...authorityQueries,...searches].slice(0,3);
+  ? authoritySearches(searches[0],lens,path,scope).slice(0,2):[];
+ const primaryQueries=oneShot?[searches[0],...(authorityQueries.length?[authorityQueries[0]]:[])]:[...new Set([searches[0],...(authorityQueries.length?[authorityQueries[0]]:[]),...searches.slice(1),...authorityQueries.slice(1)])].slice(0,3);
  const primary:BraveResponse[]=[];
  if(oneShot){for(const q of primaryQueries)primary.push(await get(q,freshnessDays))}
  else primary.push(...await Promise.all(primaryQueries.map(q=>get(q,freshnessDays))));

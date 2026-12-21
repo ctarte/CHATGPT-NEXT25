@@ -2,6 +2,7 @@ import type {EvidenceLens,EvidenceSource} from "./evidence";
 import type {NormalizedFinding,ResearchJob} from "./liveResearch";
 import type {ResearchQuery} from "./researchIntelligence";
 import type {OpportunityIntelligence} from "./opportunityIntelligence";
+import {uniqueEvidenceURLs,distinctEvidence,isCurrentEvidence,higherAuthority} from "./researchEvidencePolicy";
 
 export type ResearchTask={
  id:string;
@@ -11,33 +12,21 @@ export type ResearchTask={
  priority:1|2|3|4|5;
 };
 
-const canonical=(url:string)=>{
- try{const u=new URL(url);return (u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"")).toLowerCase();}
- catch{return url.toLowerCase();}
-};
-
-export function dedupeSources(sources:EvidenceSource[]){
- const seen=new Set<string>();
- return sources.filter(s=>{const key=canonical(s.url);if(seen.has(key))return false;seen.add(key);return true;});
-}
-
-export function sourceIsStale(source:EvidenceSource,freshnessDays:number,now=new Date()){
- const date=source.publishedAt||source.checkedAt;
- const age=(now.getTime()-new Date(date).getTime())/86400000;
- return !Number.isFinite(age)||age>freshnessDays;
-}
+export function dedupeSources(sources:EvidenceSource[]){return uniqueEvidenceURLs(sources)}
+export function sourceIsStale(source:EvidenceSource,freshnessDays:number,now=new Date()){return !isCurrentEvidence(source,freshnessDays,now)}
 
 export function nextResearchTasks(job:ResearchJob,findings:NormalizedFinding[],now=new Date()):ResearchTask[]{
  const tasks:ResearchTask[]=[];
  job.plan.queries.forEach((q:ResearchQuery,index)=>{
-  const matching=findings.filter(f=>f.lens===q.lens);
+  const key=(q.scope||"SHARED")+"-"+q.lens+"-"+index;
+  const matching=findings.filter(f=>f.lens===q.lens&&(f.scope||"SHARED")===(q.scope||"SHARED"));
   const sources=dedupeSources(matching.flatMap(f=>f.sources));
-  const challenges=sources.filter(s=>s.supports==="CHALLENGES");
-  const fresh=sources.filter(s=>!sourceIsStale(s,q.freshnessDays,now));
-  if(!matching.length)tasks.push({id:`${job.id}-${q.lens}-gap`,lens:q.lens,query:q.searches[0],purpose:"GAP",priority:5});
-  else if(fresh.length<q.minimumIndependentSources)tasks.push({id:`${job.id}-${q.lens}-primary`,lens:q.lens,query:q.searches[Math.min(index,q.searches.length-1)]||q.searches[0],purpose:"PRIMARY",priority:4});
-  if(q.contradictionSearch&&challenges.length===0)tasks.push({id:`${job.id}-${q.lens}-challenge`,lens:q.lens,query:q.contradictionSearch,purpose:"CONTRADICTION",priority:5});
-  if(sources.length&&fresh.length<sources.length)tasks.push({id:`${job.id}-${q.lens}-refresh`,lens:q.lens,query:q.searches[0],purpose:"REFRESH",priority:3});
+  const fresh=distinctEvidence(sources.filter(s=>s.supports!=="CONTEXT"&&!sourceIsStale(s,q.freshnessDays,now)));
+  if(!matching.length)tasks.push({id:job.id+"-"+key+"-gap",lens:q.lens,query:q.searches[0],purpose:"GAP",priority:5});
+  else if(matching.some(f=>f.status==="UNRESOLVED"||f.status==="MIXED")||fresh.length<q.minimumIndependentSources||!fresh.some(higherAuthority))
+   tasks.push({id:job.id+"-"+key+"-primary",lens:q.lens,query:q.searches[Math.min(index,q.searches.length-1)]||q.searches[0],purpose:fresh.length?"GAP":"REFRESH",priority:4});
+  if(q.contradictionSearch&&q.lens==="COUNTER_EVIDENCE"&&!fresh.some(s=>s.supports==="CHALLENGES"))
+   tasks.push({id:job.id+"-"+key+"-challenge",lens:q.lens,query:q.contradictionSearch,purpose:"CONTRADICTION",priority:5});
  });
  return tasks.sort((a,b)=>b.priority-a.priority);
 }

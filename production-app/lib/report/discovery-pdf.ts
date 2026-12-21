@@ -3,9 +3,10 @@ import {PDFDocument,StandardFonts,rgb,type PDFFont,type PDFPage} from "pdf-lib";
 import {possibilityUniverse} from "@/lib/discovery/possibilities";
 import {keptFieldTitles} from "@/lib/discovery/fieldActions";
 import {researchDisplayText} from "@/lib/discovery/researchDisplayText";
+import {publisherIdentity} from "@/lib/discovery/researchEvidencePolicy";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 
-export const RENDERER_VERSION="dbd-discovery-pdf-v3";
+export const RENDERER_VERSION="dbd-discovery-pdf-v4";
 export type DeliveryTier="DISCOVERY"|"OPPORTUNITY_INTELLIGENCE";
 type Chapter={title:string;paragraphs:string[]};
 export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[]};
@@ -20,7 +21,7 @@ function selectedSources(value:unknown){
  const ranked=[...sources.filter(s=>s.supports==="SUPPORTS"||s.supports==="CHALLENGES"),...sources.filter(s=>s.supports==="CONTEXT"&&["PRIMARY","AUTHORITATIVE","INDUSTRY"].includes(text(s.authority))),...sources.filter(s=>s.supports==="CONTEXT")];
  for(const s of ranked){
   let url:URL;try{url=new URL(text(s.url));if(!["https:","http:"].includes(url.protocol))continue}catch{continue}
-  const publisher=url.hostname.replace(/^www\./,"");if(distinct.has(publisher))continue;
+  const publisher=publisherIdentity(url.href);if(distinct.has(publisher))continue;
   distinct.add(publisher);selected.push({...s,url:url.href});if(selected.length===5)break;
  }
  return {selected,total:sources.length};
@@ -29,7 +30,8 @@ function researchLens(item:Record<string,unknown>){
  const {selected,total}=selectedSources(item.sources);
  return [(text(item.scope)&&text(item.scope)!=="SHARED"?text(item.scope)+" · ":"")+text(item.lens)+" · "+text(item.status)+": "+researchDisplayText(item.finding||item.question),
   text(item.uncertainty)?"Uncertainty: "+researchDisplayText(item.uncertainty):"",
-  ...selected.map(s=>"Source ("+text(s.supports).toLowerCase()+"): "+researchDisplayText(s.label)+" · "+text(s.url)+(text(s.checkedAt)?" · Retrieved: "+text(s.checkedAt):"")),
+  text(item.nextVerification)?"Verify next: "+researchDisplayText(item.nextVerification):"",
+  ...selected.map(s=>"Source ("+(s.supports==="CONTEXT"?"context only":s.supports==="CHALLENGES"?"candidate caution":"candidate signal")+"): "+researchDisplayText(s.label)+" · "+text(s.url)+(text(s.publishedAt)?" · Dated: "+researchDisplayText(s.publishedAt):" · Publication date not established")+(text(s.checkedAt)?" · Retrieved: "+researchDisplayText(s.checkedAt):"")),
   total>selected.length?(total-selected.length)+" additional retrieved candidates are retained in the saved dossier. Retrieved links and context are not independent proof.":""
  ].filter(Boolean);
 }
@@ -73,7 +75,7 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
     ...texts(d.changeOurMind).map(x=>"What could change our mind: "+researchDisplayText(x)),
     "Next step: "+researchDisplayText(d.nextStep),
     ...items.map(object).flatMap(researchLens),
-    "Source-backed findings must be checked during review. No evidence guarantees demand, earnings, credentials or a successful outcome."].filter(Boolean)
+    "Search excerpts are candidate evidence. Source pages, dates and applicability must be checked during review. No evidence guarantees demand, earnings, credentials or a successful outcome."].filter(Boolean)
   })});
  }
  sections.push({title:"Your next 90 days",paragraphs:[

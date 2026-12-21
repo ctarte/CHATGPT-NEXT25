@@ -10,6 +10,10 @@ on:
       - 'production-app/lib/discovery/evidence.ts'
       - 'production-app/lib/discovery/liveResearch.ts'
       - 'production-app/lib/discovery/researchStandards.ts'
+      - 'production-app/lib/discovery/researchEvidencePolicy.ts'
+      - 'production-app/lib/discovery/researchOrchestrator.ts'
+      - 'production-app/lib/discovery/readiness.ts'
+      - 'production-app/lib/discovery/liveIntelligenceWorkflow.ts'
       - 'production-app/lib/discovery/opportunityChangeIntelligence.ts'
       - 'production-app/tests/development-research-quality.mjs'
 permissions:

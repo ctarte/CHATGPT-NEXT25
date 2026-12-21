@@ -28,26 +28,33 @@ export type OpportunityReadiness={
 
 const evidenceState=(intel:OpportunityIntelligence,lens:string):ReadinessState=>{
  const items=intel.dossier.items.filter(i=>i.lens===lens);
- if(!items.length||items.some(i=>i.status==="UNRESOLVED"))return "UNRESOLVED";
  if(items.some(i=>i.status==="CONTRADICTED"))return "CAUTION";
+ if(!items.length||items.some(i=>i.status==="UNRESOLVED"))return "UNRESOLVED";
  if(items.some(i=>i.status==="MIXED"))return "MIXED";
  return "PROMISING";
 };
 
 export function buildReadiness(intel:OpportunityIntelligence,experiment?:Experiment,result?:ExperimentResult,interpretation?:ExperimentInterpretation):OpportunityReadiness{
  const unresolved=intel.dossier.items.filter(i=>i.status==="UNRESOLVED").map(i=>i.question);
- const allSources=intel.dossier.items.flatMap(i=>i.sources||[]);
+ const critical=intel.dossier.items.filter(i=>["MARKET","BUYER","ECONOMICS","ENTRY"].includes(i.lens));
  const hardConstraints=intel.dossier.items.filter(i=>i.status==="CONTRADICTED"&&["ENTRY","ECONOMICS","COUNTER_EVIDENCE"].includes(i.lens)).map(i=>`${i.lens}: ${i.finding||i.question}`);
  if(interpretation?.state==="REDESIGN")hardConstraints.push(`REAL_WORLD: ${interpretation.language}`);
- const research=assessResearchConfidence(allSources);
+ // Do not pool unrelated evidence across lenses; the weakest material
+ // question limits the confidence of the decision, even with many other links.
+ const rank:Record<ResearchConfidence,number>={INSUFFICIENT_EVIDENCE:0,EARLY_SIGNAL:1,USEFUL_SIGNAL:2,STRONG_EVIDENCE:3};
+ const assessed=critical.map(item=>{
+  const query=intel.job.plan.queries.find(q=>q.lens===item.lens&&(q.scope||"SHARED")===(item.scope||"SHARED"));
+  return assessResearchConfidence(item.sources||[],query?.freshnessDays||365,new Date(intel.refreshedAt||intel.job.createdAt));
+ });
+ const research=assessed.sort((a,b)=>rank[a.confidence]-rank[b.confidence])[0]||assessResearchConfidence([]);
  const resultMismatch=Boolean(result&&experiment&&result.experimentId!==experiment.id);
  const resultIncomplete=Boolean(result&&experiment&&result.attempts<experiment.targetCount);
  const realWorld:ReadinessState=resultMismatch||resultIncomplete?"UNRESOLVED":!interpretation?"UNRESOLVED":interpretation.state==="EXPAND"?"STRONG_SIGNAL":interpretation.state==="REFINE"?"MIXED":interpretation.state==="REDESIGN"?"CAUTION":"UNRESOLVED";
  const dimensions:ReadinessDimension[]=[
   {key:"PERSON_FIT",label:"PERSONAL FIT",state:"PROMISING",basis:"The opportunity earned investigation through Discovery reactions and fit signals.",unresolved:"Personal fit should continue to be tested through behavior, not assumed from assessment answers alone."},
-  {key:"MARKET",label:"MARKET EVIDENCE",state:evidenceState(intel,"MARKET"),basis:"Current outside-world demand evidence in the Opportunity Dossier."},
+  {key:"MARKET",label:"MARKET EVIDENCE",state:evidenceState(intel,"MARKET"),basis:"Current demand signals in the Opportunity Dossier; scope and applicability require review."},
   {key:"ECONOMICS",label:"ECONOMIC REALITY",state:evidenceState(intel,"ECONOMICS"),basis:"Compensation, pricing, cost and margin evidence in the Opportunity Dossier."},
-  {key:"ENTRY",label:"ENTRY FEASIBILITY",state:evidenceState(intel,"ENTRY"),basis:"Required credentials, capital, capabilities or access."},
+  {key:"ENTRY",label:"ENTRY FEASIBILITY",state:evidenceState(intel,"ENTRY")==="PROMISING"?"UNRESOLVED":evidenceState(intel,"ENTRY"),basis:"Documented requirements are not proof that your own credentials, capital, capabilities or access meet them."},
   {key:"REAL_WORLD",label:"REAL-WORLD RESPONSE",state:realWorld,basis:resultMismatch?"The recorded result does not belong to this experiment.":resultIncomplete&&experiment?`The experiment has ${result?.attempts||0} of ${experiment.targetCount} planned attempts. Complete the test before treating the result as decision evidence.`:interpretation?.language||"No completed behavioral experiment has been interpreted yet."},
   {key:"RISK",label:"UNRESOLVED RISK",state:unresolved.length?"UNRESOLVED":"PROMISING",basis:unresolved.length?`${unresolved.length} important evidence questions remain open.`:"No required evidence question remains unresolved."},
   {key:"REVERSIBILITY",label:"REVERSIBILITY",state:experiment&&experiment.maxSpend<=500&&experiment.timeboxDays<=21?"STRONG_SIGNAL":"PROMISING",basis:experiment?`Current test is capped at $${experiment.maxSpend} and ${experiment.timeboxDays} days.`:"The next step should remain small and reversible."}

@@ -56,7 +56,11 @@ export async function POST(req:Request){
    const updated=await db.from("dbd_live_research_qa_runs").update({calls}).eq("case_key",QA_CASE).eq("status","RUNNING").select("calls").single();
    if(updated.error||updated.data?.calls!==calls)throw new Error("Research QA budget unavailable.");
   }}:undefined);
-  const pkg=await runLiveIntelligence({opportunity,path:expected,provider});
+  const saved=Array.isArray(record.experiments)?record.experiments.find(e=>e?.possibility===opportunity&&typeof e.test==="string"&&e.test.trim()):undefined;
+  // Private Discovery material stays server-side and is used only for the
+  // decision brief; the external search provider receives the public direction.
+  const savedExperiment=saved?{test:saved.test.trim().slice(0,400),time:typeof saved.time==="string"?saved.time.trim().slice(0,80):""}:undefined;
+  const pkg=await runLiveIntelligence({opportunity,path:expected,provider,savedExperiment});
   const nowAccess=await getPurchaseAccess();
   if(!nowAccess.verified||!nowAccess.opportunityIntelligence)return response({error:"Purchase access changed during research. Your Discovery remains saved."},403);
   // Do not overwrite the journal with a stale snapshot. Verified evidence is

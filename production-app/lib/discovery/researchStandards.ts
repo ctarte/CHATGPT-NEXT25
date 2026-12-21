@@ -1,4 +1,5 @@
 import type {EvidenceSource,SourceAuthority} from "./evidence";
+import {distinctEvidence,isCurrentEvidence,higherAuthority} from "./researchEvidencePolicy";
 
 export type ResearchConfidence="STRONG_EVIDENCE"|"USEFUL_SIGNAL"|"EARLY_SIGNAL"|"INSUFFICIENT_EVIDENCE";
 
@@ -17,42 +18,30 @@ export const sourceStandards:SourceStandard[]=[
  {authority:"ANECDOTAL",role:"Question generator",use:"Community discussions and individual experiences for discovering objections, language and questions worth investigating.",caution:"Never use anecdote alone to establish market demand, economics or a structural trend."}
 ];
 
-function publisherKey(s:EvidenceSource){
- if(s.publisher)return s.publisher.trim().toLowerCase();
- try{return new URL(s.url).hostname.replace(/^www\./,"").toLowerCase()}catch{return s.url.toLowerCase()}
-}
-function ageDays(s:EvidenceSource,now:Date){
- // Retrieval date does not establish when a claim was published or became current.
- const t=s.publishedAt?new Date(s.publishedAt).getTime():NaN;
- return Number.isFinite(t)&&t<=now.getTime()?(now.getTime()-t)/86400000:Infinity;
-}
-
 export function assessResearchConfidence(sources:EvidenceSource[],freshnessDays=365,now=new Date()){
  const relevant=sources.filter(s=>s.supports!=="CONTEXT");
- const independent=new Set(relevant.map(publisherKey)).size;
- const strong=relevant.filter(s=>s.authority==="PRIMARY"||s.authority==="AUTHORITATIVE");
- const fresh=relevant.filter(s=>ageDays(s,now)<=freshnessDays);
- const independentFresh=new Set(fresh.map(publisherKey)).size;
- const support=sources.filter(s=>s.supports==="SUPPORTS");
- const challenge=sources.filter(s=>s.supports==="CHALLENGES");
+ const independent=distinctEvidence(relevant).length;
+ const fresh=relevant.filter(s=>isCurrentEvidence(s,freshnessDays,now));
+ const strong=distinctEvidence(fresh.filter(higherAuthority));
+ const current=distinctEvidence(fresh);
+ const support=distinctEvidence(fresh.filter(s=>s.supports==="SUPPORTS"));
+ const challenge=distinctEvidence(fresh.filter(s=>s.supports==="CHALLENGES"));
  let confidence:ResearchConfidence="INSUFFICIENT_EVIDENCE";
- if(independent>=3&&strong.length>=1&&independentFresh>=2)confidence="STRONG_EVIDENCE";
- else if(independent>=2&&independentFresh>=1)confidence="USEFUL_SIGNAL";
+ // Search excerpts alone are inferred. Strong evidence requires current,
+ // independent source streams including directly confirmed primary evidence.
+ if(current.length>=3&&strong.some(s=>s.basis==="DIRECT")&&!(support.length&&challenge.length))confidence="STRONG_EVIDENCE";
+ else if(current.length>=2&&strong.length>=1)confidence="USEFUL_SIGNAL";
  else if(sources.length>=1)confidence="EARLY_SIGNAL";
  return {
-  confidence,
-  independentPublishers:independent,
-  primaryOrAuthoritative:strong.length,
-  freshSources:fresh.length,
-  supportingSources:support.length,
-  challengingSources:challenge.length,
+  confidence,independentPublishers:independent,primaryOrAuthoritative:strong.length,
+  freshSources:current.length,supportingSources:support.length,challengingSources:challenge.length,
   hasCounterEvidence:challenge.length>0,
   language:confidence==="STRONG_EVIDENCE"
-   ?"Multiple independent and current sources, including stronger evidence, support treating this as a meaningful research finding—not a guarantee."
+   ?"Multiple current, independent source streams include direct primary evidence. This supports a careful next step, not a guarantee."
    :confidence==="USEFUL_SIGNAL"
-   ?"The evidence is useful enough to shape the next question or test, but not strong enough to support a major commitment."
+   ?"Current independent candidate evidence is useful for planning a verification or test; full-source review is still needed."
    :confidence==="EARLY_SIGNAL"
-   ?"We found an early signal worth investigating. It should not yet be treated as a durable trend."
+   ?"We found early candidate signals or background only. They do not establish a durable trend or feasibility."
    :"There is not enough current, independent evidence to draw a useful conclusion."
  };
 }

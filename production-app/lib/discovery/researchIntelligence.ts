@@ -3,6 +3,9 @@ import type {EvidenceLens,SourceAuthority} from "./evidence";
 export type ResearchQuery={
  lens:EvidenceLens;
  scope?:"SHARED"|"CAREER"|"BUSINESS";
+ subject?:string;
+ subjectAlternatives?:string[];
+ path?:"CAREER"|"BUSINESS"|"BOTH";
  question:string;
  searches:string[];
  preferredAuthorities:SourceAuthority[];
@@ -20,11 +23,11 @@ export type ResearchPlan={
 
 function classify(title:string,path:ResearchPlan["path"]):ResearchPlan["category"]{
  const t=title.toLowerCase();
+ if(path==="CAREER")return "EMPLOYMENT";
  if(/fractional|adviser|advisor|consult|expert/.test(t))return "ADVISORY";
  if(/teach|learning|course|education|workshop/.test(t))return "EDUCATION";
  if(/publish|write|creator|media|newsletter/.test(t))return "CREATOR";
  if(/acquisition|buy a business|search fund/.test(t))return "ACQUISITION";
- if(path==="CAREER")return "EMPLOYMENT";
  if(path==="BUSINESS")return "SERVICE_BUSINESS";
  return "GENERAL";
 }
@@ -78,5 +81,21 @@ export function buildResearchPlan(opportunity:string,path:ResearchPlan["path"],n
     ...categoryQueries("SERVICE_BUSINESS",searchTitle,year).map(q=>({...q,scope:"BUSINESS" as const}))
    ]
   :categoryQueries(category,searchTitle,year).map(q=>({...q,scope:path as "CAREER"|"BUSINESS"}));
- return {opportunity,path,category,queries:[...base(searchTitle,year).map(q=>({...q,scope:"SHARED" as const})),...economicsQueries(searchTitle,path,year),...specific,{lens:"COUNTER_EVIDENCE",scope:"SHARED",question:"What would make us stop pursuing this version?",searches:[`${searchTitle} failure challenges complaints declining demand`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${searchTitle} evidence of durable demand growth`}]};
+ const queries:ResearchQuery[]=[...base(searchTitle,year).map(q=>({...q,scope:"SHARED" as const})),...economicsQueries(searchTitle,path,year),...specific,{lens:"COUNTER_EVIDENCE",scope:"SHARED",question:"What would make us stop pursuing this version?",searches:[`${searchTitle} failure challenges complaints declining demand`],preferredAuthorities:["PRIMARY","AUTHORITATIVE","INDUSTRY","MARKET_SIGNAL"],freshnessDays:730,minimumIndependentSources:2,contradictionSearch:`${searchTitle} evidence of durable demand growth`}];
+ // Personalized names are hypotheses, not industry terms. This mapped
+ // direction has a specific searchable adjacent sector. Procurement awards
+ // answer buyer/demand questions; sector totals and employee pay are context,
+ // not an independent consultant's earnings forecast.
+ const specialty:Partial<Record<EvidenceLens,string[]>>={
+  MARKET:[`"market research services" contract award customer research ${year}`,`NAICS 541910 marketing research public opinion polling establishments revenue ${year}`],
+  BUYER:[`"market research services" contract awarded request for proposals agency buyer ${year}`,`market research services customer research contract award client case study ${year}`],
+  ECONOMICS:[`"market research services" independent consultant project fees buyer budgets billable hours`,`market research consulting project pricing client fees operating costs margin ${year}`],
+  ENTRY:[`"market research services" request for proposals minimum qualifications experience requirements`,`independent market research consultant client requirements skills certification`],
+  GEOGRAPHY:[`NAICS 541910 marketing research establishments by state geographic concentration`,`"market research services" remote nationwide client engagement ${year}`],
+  CHANGE:[`"market research industry" AI adoption survey research buyer demand ${year}`,`"market research services" AI automation client research procurement trends ${year}`],
+  COMPETITION:[`"market research services" consulting firm offers competitive intelligence customer research pricing`,`"market research services" competitors alternatives in-house research external provider`],
+  COUNTER_EVIDENCE:[`"market research services" pricing pressure client acquisition AI substitution declining demand ${year}`]
+ };
+ const mapped=opportunity==="Specialty Research & Insight Practice"&&path==="BUSINESS";
+ return {opportunity,path,category,queries:queries.map(q=>({...q,subject:searchTitle,path,...(mapped?{subjectAlternatives:["market research services","marketing research","market research industry","market research consultant","market research firms"],searches:specialty[q.lens]||q.searches}: {})}))};
 }
