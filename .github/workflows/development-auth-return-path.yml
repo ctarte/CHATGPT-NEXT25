@@ -23,3 +23,5 @@ jobs:
           node-version: '24'
       - run: node --experimental-strip-types tests/development-auth-return-path.mjs
         working-directory: production-app
+
+# Consolidated Development acceptance for e3cae495b9d8adc286ad2b668db567e856b94a81

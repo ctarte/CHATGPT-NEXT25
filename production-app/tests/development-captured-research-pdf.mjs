@@ -81,17 +81,18 @@ try{
  const token=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});
  assert(token.ok);
  assert(!(await req('/rest/v1/dbd_live_research_qa_runs?select=case_key',pub,token.data.access_token)).ok,'Customer could view singleton budget');
- // Replay the exact previously captured real result as a clearly marked Development
- // fixture, with no Brave request and no restoration of the previous account.
- const captured=JSON.parse(readFileSync('captured-brave/verified-research.json','utf8'));
- assert.equal(captured.provider,'BRAVE');
+ // Reclassify the previously captured real candidates in the offline research
+ // test. Replay that result as a Development fixture, with no provider request.
+ const captured=JSON.parse(readFileSync('captured-brave/reclassified-research.json','utf8'));
+ assert.equal(captured.provider,'DEVELOPMENT_FIXTURE');
+ assert.equal(captured.result.readiness.commitment,'EXPLORE');
  assert.equal(createHash('sha256').update(canonical(captured.result)).digest('hex'),captured.result_checksum,'Captured evidence checksum mismatch');
  const seed=await req('/rest/v1/dbd_opportunity_research_results',secret,null,'POST',{user_id:u.id,opportunity:title,path:'BUSINESS',provider:'DEVELOPMENT_FIXTURE',result:captured.result,result_checksum:captured.result_checksum});
  assert(seed.ok,'Captured-data fixture replay failed');
  const refreshed=await api(page,'/api/discovery');assert.equal(refreshed.status,200);
  assert(JSON.stringify(refreshed.body).includes('managementconsulted.com'),'Captured live evidence missing from saved journal');
  const budget=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);
- assert.equal(budget.data[0].calls,19);console.log('PASS: replaying exact checksum-verified real source result as a Development-only fixture. No additional Brave calls.');
+ assert.equal(budget.data[0].calls,19);console.log('PASS: replaying reclassified checksum-verified real candidates as a Development-only fixture. No additional Brave calls.');
  mkdirSync('live-research-qa',{recursive:true});
  const request=await api(page,'/api/blueprint-delivery','POST',{requestReview:true});
  assert.equal(request.status,201,'Live-source PDF generation failed: '+JSON.stringify(request.body));
@@ -103,7 +104,8 @@ try{
  const extracted=execFileSync('pdftotext',['-','-'],{input:bytes,encoding:'utf8'});
  const pdf=await PDFDocument.load(bytes);assert(pdf.getPageCount()>0&&extracted.includes(marker),'Personalized evidence missing in live PDF');
  assert(extracted.includes('Specialty Research'),'Opportunity missing from PDF');
- assert(extracted.includes('additional retrieved candidates')&&extracted.includes('managementconsulted.com'),'Selected source citations or retained-candidate disclosure missing');
+ assert(extracted.includes('additional retrieved candidates')&&/(bls|census|sba)\.gov/.test(extracted),'Selected source citations or retained-candidate disclosure missing');
+ assert(extracted.includes('Verify next:')&&extracted.includes('Your saved proposed test:')&&extracted.includes('Interview three potential fictional clients'),'Specific decision and verification actions missing from PDF');
  assert(!extracted.includes('&#x27;'),'HTML entity displayed literally in PDF');
  writeFileSync('live-research-qa/fictional-blueprint.pdf',bytes);
  const approval='/api/internal/qa/'+id,release='/api/internal/ops/blueprints/'+id+'/release',download='/api/blueprints/'+id+'/download';
@@ -118,7 +120,7 @@ try{
  await page.goto(preview+'/blueprint',{waitUntil:'domcontentloaded'});await page.getByRole('link',{name:'Download my approved Blueprint (PDF) →'}).waitFor({timeout:30000});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+3),'Mobile Blueprint horizontal overflow');
  const finalBudget=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);assert.equal(finalBudget.data[0].calls,19,'Additional provider requests unexpectedly consumed');
- console.log('PASS: captured live-source fictional Blueprint, '+pdf.getPageCount()+' PDF pages, checksum, reviewer approval, administrator release, owner-only private download, mobile link.');
+ console.log('PASS: reclassified captured live-source fictional Blueprint, '+pdf.getPageCount()+' PDF pages, checksum, reviewer approval, administrator release, owner-only private download, mobile link.');
 }finally{
  await Promise.all(contexts.map(c=>c.close()));await browser.close();
  const cleanup=await Promise.all(users.map(u=>req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE')));
