@@ -25,9 +25,11 @@ async function search(key:string,q:string,freshnessDays?:number){
  const u=new URL("https://api.search.brave.com/res/v1/web/search");
  u.searchParams.set("q",q);u.searchParams.set("count","10");u.searchParams.set("country","US");u.searchParams.set("search_lang","en");u.searchParams.set("safesearch","moderate");u.searchParams.set("text_decorations","false");
  if(freshnessDays&&freshnessDays<=365)u.searchParams.set("freshness",freshnessDays<=1?"pd":freshnessDays<=7?"pw":freshnessDays<=31?"pm":"py");
- const r=await fetch(u,{headers:{Accept:"application/json","X-Subscription-Token":key},cache:"no-store",signal:AbortSignal.timeout(12000)});
+ let r:Response;
+ try{r=await fetch(u,{headers:{Accept:"application/json","X-Subscription-Token":key},cache:"no-store",signal:AbortSignal.timeout(12000)})}
+ catch(error){throw new Error(error instanceof Error&&error.name==="TimeoutError"?"Brave Search timed out.":"Brave Search transport failed.")}
  if(!r.ok)throw new Error(`Brave Search failed with status ${r.status}.`);
- return await r.json() as BraveResponse;
+ try{return await r.json() as BraveResponse}catch{throw new Error("Brave Search returned invalid JSON.")}
 }
 function normalize(data:BraveResponse,relation:RawResearchResult["relation"],retrievedAt:string):RawResearchResult[]{
  return (data.web?.results||[]).filter(x=>{if(!x.url||!x.title||x.url.length>2000)return false;try{const u=new URL(x.url);return (u.protocol==="https:"||u.protocol==="http:")&&!!u.hostname&&!u.username&&!u.password}catch{return false}}).map(x=>({
@@ -43,6 +45,9 @@ const authoritySearches=(q:string,lens:string,path:string,scope?:string)=>[
 ];
 
 export function createBraveResearchProvider(key:string,oneShot?:{beforeCall:(count:number)=>Promise<void>}):ResearchProvider{
+ // Reject pasted spaces, line breaks, non-ASCII characters, or empty values
+ // before reserving even one provider call. Never log the key or its length.
+ if(!/^[!-~]+$/.test(key))throw new Error("Brave Search credential format invalid.");
  let count=0,lastStart=0;
  async function get(q:string,freshnessDays?:number){
   if(oneShot){

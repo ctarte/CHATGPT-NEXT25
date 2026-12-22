@@ -72,7 +72,10 @@ export async function POST(req:Request){
   qaCompleted=true;
   return response({package:pkg});
  }catch(error){
-  if(qaClaimed)console.error("Live Development research QA stopped",error instanceof Error&&/^Brave Search failed with status \d+\.$/.test(error.message)?error.message:"Research processing or timeout");
+  if(qaClaimed){
+   const safeDiagnostics=/^(?:Brave Search (?:failed with status [1-5]\d\d|timed out|transport failed|returned invalid JSON|credential format invalid)|Research QA budget unavailable|Research QA call budget exhausted)\.$/;
+   console.error("Live Development research QA stopped",error instanceof Error&&safeDiagnostics.test(error.message)?error.message:"Research processing or persistence failure");
+  }
   return response({error:"Unable to complete verified Opportunity Intelligence. Your Discovery remains saved."},503);
  }finally{
   if(qaClaimed)try{await admin().from("dbd_live_research_qa_runs").update({status:qaCompleted?"COMPLETED":"FAILED",finished_at:new Date().toISOString()}).eq("case_key",QA_CASE)}catch{/* singleton remains claimed */}
