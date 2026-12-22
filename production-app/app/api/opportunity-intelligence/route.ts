@@ -13,7 +13,7 @@ import type {DiscoveryRecord} from "@/lib/discovery/record";
 
 export const dynamic="force-dynamic";
 export const maxDuration=120;
-const QA_CASE="2026-12-20-specialty-research-one-shot";
+const QA_CASE="2026-12-22-dedicated-brave-key-one-shot";
 const QA_DIRECTION="Specialty Research & Insight Practice";
 const QA_BRANCH="work/checkout-entitlements-blueprint-review";
 function response(body:Record<string,unknown>,status=200){return NextResponse.json(body,{status,headers:noStore})}
@@ -37,10 +37,13 @@ export async function POST(req:Request){
   const match=possibilityUniverse.find(p=>p.title===opportunity);
   const expected=match?.world==="CAREER"?"CAREER":match?.world==="BUSINESS"?"BUSINESS":"BOTH";
   if(path!==expected)return response({error:"The research pathway does not match this direction."},400);
-  const oneShot=user.app_metadata?.dbd_live_research_test===QA_CASE;
-  const qaAllowed=oneShot&&opportunity===QA_DIRECTION&&path==="BUSINESS"&&process.env.VERCEL_GIT_COMMIT_REF===QA_BRANCH&&process.env.DBD_DEVELOPMENT_ALLOW_PREVIEW_BRAVE_KEY==="true";
-  const key=oneShot?(qaAllowed?process.env.BRAVE_SEARCH_API_KEY:undefined):process.env.DBD_DEVELOPMENT_BRAVE_SEARCH_API_KEY;
-  if(user.app_metadata?.dbd_test_fixture===true||process.env.VERCEL_ENV!=="preview"||!key)
+  const qaMarker=user.app_metadata?.dbd_live_research_test;
+  const oneShot=qaMarker===QA_CASE;
+  const qaAllowed=oneShot&&opportunity===QA_DIRECTION&&path==="BUSINESS"&&process.env.VERCEL_GIT_COMMIT_REF===QA_BRANCH;
+  // The dedicated branch secret is the only allowed key. Retired QA markers
+  // must not fall through to normal premium access or reopen an old allowance.
+  const key=process.env.DBD_DEVELOPMENT_BRAVE_SEARCH_API_KEY;
+  if(user.app_metadata?.dbd_test_fixture===true||process.env.VERCEL_ENV!=="preview"||!key||(qaMarker!==undefined&&!qaAllowed))
    return response({error:"The isolated research service is not configured. Your Discovery remains saved.",code:"RESEARCH_SERVICE_UNAVAILABLE"},503);
   const db=admin();
   userId=user.id;requestId=randomUUID();
