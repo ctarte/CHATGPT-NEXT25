@@ -13,7 +13,8 @@ import type {DiscoveryRecord} from "@/lib/discovery/record";
 
 export const dynamic="force-dynamic";
 export const maxDuration=120;
-const QA_CASE="2026-12-22-dedicated-brave-key-one-shot";
+const QA_CASE="2026-12-22-dedicated-brave-key-retry";
+const QA_RETRY_CALL_LIMIT=27; // Preserve the 28-call combined allowance: first attempt recorded one.
 const QA_DIRECTION="Specialty Research & Insight Practice";
 const QA_BRANCH="work/checkout-entitlements-blueprint-review";
 function response(body:Record<string,unknown>,status=200){return NextResponse.json(body,{status,headers:noStore})}
@@ -56,6 +57,7 @@ export async function POST(req:Request){
    qaClaimed=true;
   }
   const provider=createBraveResearchProvider(key,oneShot?{beforeCall:async calls=>{
+   if(calls>QA_RETRY_CALL_LIMIT)throw new Error("Research QA call budget exhausted.");
    const updated=await db.from("dbd_live_research_qa_runs").update({calls}).eq("case_key",QA_CASE).eq("status","RUNNING").select("calls").single();
    if(updated.error||updated.data?.calls!==calls)throw new Error("Research QA budget unavailable.");
   }}:undefined);
