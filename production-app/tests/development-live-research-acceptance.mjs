@@ -21,7 +21,7 @@ async function req(path,key,token,method='GET',body){
 async function makeUser(name,role,tier,live=false){
  const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
  const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,
-  user_metadata:{full_name:name,dbd_blueprint_role:'admin',dbd_payment_role:'admin'},app_metadata:{...(role?{dbd_blueprint_role:role}:{}),...(role==='admin'?{dbd_payment_role:'admin'}:{}),...(live?{dbd_live_research_test:'2026-12-22-dedicated-brave-key-one-shot'}:tier?{dbd_test_fixture:true}:{})}});
+  user_metadata:{full_name:name,dbd_blueprint_role:'admin',dbd_payment_role:'admin'},app_metadata:{...(role?{dbd_blueprint_role:role}:{}),...(role==='admin'?{dbd_payment_role:'admin'}:{}),...(live?{dbd_live_research_test:'2026-12-22-dedicated-brave-key-retry'}:tier?{dbd_test_fixture:true}:{})}});
  assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
  const u={id:created.data.id,email,password,name,tier};users.push(u);
  // Fixture only: this workflow tests delivery, not Stripe. Actual sandbox
@@ -58,7 +58,7 @@ async function api(page,path,method='GET',body){
 }
 function canonical(v){if(v===null||typeof v!=='object')return JSON.stringify(v)??'null';if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}'}
 
-const title='Specialty Research & Insight Practice',marker='Fictional Robert research evidence',caseKey='2026-12-22-dedicated-brave-key-one-shot';
+const title='Specialty Research & Insight Practice',marker='Fictional Robert research evidence',caseKey='2026-12-22-dedicated-brave-key-retry';
 try{
  const past=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);
  assert(past.ok&&past.data.length===0,'Authorized case already consumed; no external request will be made');
@@ -86,7 +86,9 @@ try{
  const budget=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);
  console.log('Live research HTTP status: '+result.status+'; durable allowance: '+JSON.stringify(budget.data));
  assert.equal(result.status,200,'External research failed: '+JSON.stringify(result.body));
- assert(budget.ok&&budget.data[0]?.status==='COMPLETED'&&budget.data[0].calls>0&&budget.data[0].calls<=28,'Live QA call budget incorrect');
+ assert(budget.ok&&budget.data[0]?.status==='COMPLETED'&&budget.data[0].calls>0&&budget.data[0].calls<=27,'Retry QA call budget incorrect');
+ const first=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.2026-12-22-dedicated-brave-key-one-shot&select=status,calls',secret,null);
+ assert(first.ok&&first.data[0]?.status==='FAILED'&&first.data[0].calls===1&&first.data[0].calls+budget.data[0].calls<=28,'Prior attempt changed or combined budget exceeded');
  const pkg=result.body?.package;assert(pkg?.dossier?.items?.length>=7&&pkg.decisionBrief&&pkg.readiness);
  const rows=await req('/rest/v1/dbd_opportunity_research_results?user_id=eq.'+u.id+'&select=provider,result,result_checksum',secret,null);
  assert(rows.ok&&rows.data.length===1&&rows.data[0].provider==='BRAVE','Genuine provider result missing in private immutable store');
