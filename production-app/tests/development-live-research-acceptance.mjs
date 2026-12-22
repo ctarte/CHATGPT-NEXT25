@@ -21,7 +21,7 @@ async function req(path,key,token,method='GET',body){
 async function makeUser(name,role,tier,live=false){
  const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
  const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,
-  user_metadata:{full_name:name,dbd_blueprint_role:'admin',dbd_payment_role:'admin'},app_metadata:{...(role?{dbd_blueprint_role:role}:{}),...(role==='admin'?{dbd_payment_role:'admin'}:{}),...(live?{dbd_live_research_test:'2026-12-20-specialty-research-one-shot'}:tier?{dbd_test_fixture:true}:{})}});
+  user_metadata:{full_name:name,dbd_blueprint_role:'admin',dbd_payment_role:'admin'},app_metadata:{...(role?{dbd_blueprint_role:role}:{}),...(role==='admin'?{dbd_payment_role:'admin'}:{}),...(live?{dbd_live_research_test:'2026-12-22-dedicated-brave-key-one-shot'}:tier?{dbd_test_fixture:true}:{})}});
  assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
  const u={id:created.data.id,email,password,name,tier};users.push(u);
  // Fixture only: this workflow tests delivery, not Stripe. Actual sandbox
@@ -58,7 +58,7 @@ async function api(page,path,method='GET',body){
 }
 function canonical(v){if(v===null||typeof v!=='object')return JSON.stringify(v)??'null';if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}'}
 
-const title='Specialty Research & Insight Practice',marker='Fictional Robert research evidence',caseKey='2026-12-20-specialty-research-one-shot';
+const title='Specialty Research & Insight Practice',marker='Fictional Robert research evidence',caseKey='2026-12-22-dedicated-brave-key-one-shot';
 try{
  const past=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);
  assert(past.ok&&past.data.length===0,'Authorized case already consumed; no external request will be made');
@@ -115,6 +115,7 @@ try{
  const extracted=execFileSync('pdftotext',['-','-'],{input:bytes,encoding:'utf8'});
  const pdf=await PDFDocument.load(bytes);assert(pdf.getPageCount()>0&&extracted.includes(marker),'Personalized evidence missing in live PDF');
  assert(extracted.includes('Specialty Research'),'Opportunity missing from PDF');
+ assert(extracted.includes('Interview three potential fictional')&&/Source \((?:context only|candidate signal|candidate caution)\)/i.test(extracted),'PDF lost personalized next action or live evidence citations');
  writeFileSync('live-research-qa/fictional-blueprint.pdf',bytes);
  const approval='/api/internal/qa/'+id,release='/api/internal/ops/blueprints/'+id+'/release',download='/api/blueprints/'+id+'/download';
  assert.equal((await api(page,download)).status,404);
