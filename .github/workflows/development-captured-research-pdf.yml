@@ -21,8 +21,8 @@ jobs:
     env:
       DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      DBD_PREVIEW_URL: https://chatgpt-next-25-3dztxzaaz-ct-next-25.vercel.app
-      DBD_EXPECTED_APP_COMMIT: e3cae495b9d8adc286ad2b668db567e856b94a81
+      DBD_PREVIEW_URL: https://chatgpt-next-25-l7hxg1wcz-ct-next-25.vercel.app
+      DBD_EXPECTED_APP_COMMIT: 36696aff4ec8bc963ee2fdd9c7ea0b947e9daa41
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,13 +49,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: fictional-live-research-qa
-          run-id: 50647168231
+          run-id: 51193198404
           github-token: ${{ github.token }}
           path: production-app/captured-brave
-      - name: Reclassify the captured candidates without network research
-        env:
-          DBD_CAPTURED_RESEARCH_JSON: captured-brave/verified-research.json
-          DBD_RECLASSIFIED_RESEARCH_JSON: captured-brave/reclassified-research.json
+      - name: Verify research evidence standards without any network research
         run: node --experimental-strip-types tests/development-research-quality.mjs
         working-directory: production-app
       - run: node tests/development-captured-research-pdf.mjs

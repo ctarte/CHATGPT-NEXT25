@@ -21,7 +21,7 @@ async function req(path,key,token,method='GET',body){
 async function makeUser(name,role,tier,live=false){
  const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
  const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,
-  user_metadata:{full_name:name,dbd_blueprint_role:'admin',dbd_payment_role:'admin'},app_metadata:{...(role?{dbd_blueprint_role:role}:{}),...(role==='admin'?{dbd_payment_role:'admin'}:{}),...(live?{dbd_live_research_test:'2026-12-20-specialty-research-one-shot'}:tier?{dbd_test_fixture:true}:{})}});
+  user_metadata:{full_name:name,dbd_blueprint_role:'admin',dbd_payment_role:'admin'},app_metadata:{...(role?{dbd_blueprint_role:role}:{}),...(role==='admin'?{dbd_payment_role:'admin'}:{}),...(live?{dbd_live_research_test:'2026-12-22-dedicated-brave-key-retry'}:tier?{dbd_test_fixture:true}:{})}});
  assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
  const u={id:created.data.id,email,password,name,tier};users.push(u);
  // Fixture only: this workflow tests delivery, not Stripe. Actual sandbox
@@ -58,10 +58,10 @@ async function api(page,path,method='GET',body){
 }
 function canonical(v){if(v===null||typeof v!=='object')return JSON.stringify(v)??'null';if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}'}
 
-const title='Specialty Research & Insight Practice',marker='Fictional Robert research evidence',caseKey='2026-12-20-specialty-research-one-shot';
+const title='Specialty Research & Insight Practice',marker='Fictional Robert research evidence',caseKey='2026-12-22-dedicated-brave-key-retry';
 try{
  const past=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);
- assert(past.ok&&past.data[0]?.status==='COMPLETED'&&past.data[0]?.calls===19,'The prior live QA case must have completed');
+ assert(past.ok&&past.data[0]?.status==='COMPLETED'&&past.data[0]?.calls===22,'The prior live QA case must have completed');
  const u=await makeUser('Fictional Robert Hayes',null,'OPPORTUNITY_INTELLIGENCE',false);
  const other=await makeUser('Fictional Unpaid',null,null);
  const reviewer=await makeUser('Fictional Reviewer','reviewer',null);
@@ -81,18 +81,18 @@ try{
  const token=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:u.email,password:u.password});
  assert(token.ok);
  assert(!(await req('/rest/v1/dbd_live_research_qa_runs?select=case_key',pub,token.data.access_token)).ok,'Customer could view singleton budget');
- // Reclassify the previously captured real candidates in the offline research
- // test. Replay that result as a Development fixture, with no provider request.
- const captured=JSON.parse(readFileSync('captured-brave/reclassified-research.json','utf8'));
- assert.equal(captured.provider,'DEVELOPMENT_FIXTURE');
+ // Replay the exact completed December 22 live research as a Development fixture.
+ // Verify its checksum before seeding; do not make any additional Brave requests.
+ const captured=JSON.parse(readFileSync('captured-brave/verified-research.json','utf8'));
+ assert.equal(captured.provider,'BRAVE');
  assert.equal(captured.result.readiness.commitment,'EXPLORE');
  assert.equal(createHash('sha256').update(canonical(captured.result)).digest('hex'),captured.result_checksum,'Captured evidence checksum mismatch');
  const seed=await req('/rest/v1/dbd_opportunity_research_results',secret,null,'POST',{user_id:u.id,opportunity:title,path:'BUSINESS',provider:'DEVELOPMENT_FIXTURE',result:captured.result,result_checksum:captured.result_checksum});
  assert(seed.ok,'Captured-data fixture replay failed');
  const refreshed=await api(page,'/api/discovery');assert.equal(refreshed.status,200);
- assert(JSON.stringify(refreshed.body).includes('managementconsulted.com'),'Captured live evidence missing from saved journal');
+ const source=captured.result.dossier.items.flatMap(i=>i.sources||[])[0];assert(source?.url&&JSON.stringify(refreshed.body).includes(source.url),'Captured live evidence missing from saved journal');
  const budget=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);
- assert.equal(budget.data[0].calls,19);console.log('PASS: replaying reclassified checksum-verified real candidates as a Development-only fixture. No additional Brave calls.');
+ assert.equal(budget.data[0].calls,22);console.log('PASS: replaying exact checksum-verified real candidates as a Development-only fixture. No additional Brave calls.');
  mkdirSync('live-research-qa',{recursive:true});
  const request=await api(page,'/api/blueprint-delivery','POST',{requestReview:true});
  assert.equal(request.status,201,'Live-source PDF generation failed: '+JSON.stringify(request.body));
@@ -107,6 +107,10 @@ try{
  assert(extracted.includes('additional retrieved candidates')&&/(bls|census|sba)\.gov/.test(extracted),'Selected source citations or retained-candidate disclosure missing');
  assert(extracted.includes('Verify next:')&&extracted.includes('Your saved proposed test:')&&extracted.includes('Interview three potential fictional clients'),'Specific decision and verification actions missing from PDF');
  assert(!extracted.includes('&#x27;'),'HTML entity displayed literally in PDF');
+ const action=extracted.indexOf('Your next 90 days'),appendix=extracted.indexOf('Research evidence and sources'),citation=extracted.indexOf('Source (');
+ assert(action>=0&&appendix>action&&citation>appendix,'Evidence appendix does not follow the customer action plan');
+ assert(/Evidence at a glance:\s*0 of 8/.test(extracted),'Evidence strength overstated for the captured unresolved case');
+ assert(extracted.includes('Search date signal (not verified)')&&extracted.includes('Days 1–30 | Learn')&&extracted.includes('Days 61–90 | Decide'),'Date caveat or actionable milestones missing');
  writeFileSync('live-research-qa/fictional-blueprint.pdf',bytes);
  const approval='/api/internal/qa/'+id,release='/api/internal/ops/blueprints/'+id+'/release',download='/api/blueprints/'+id+'/download';
  assert.equal((await api(page,download)).status,404);
@@ -119,8 +123,8 @@ try{
  assert.equal((await api(po,download)).status,404);
  await page.goto(preview+'/blueprint',{waitUntil:'domcontentloaded'});await page.getByRole('link',{name:'Download my approved Blueprint (PDF) →'}).waitFor({timeout:30000});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+3),'Mobile Blueprint horizontal overflow');
- const finalBudget=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);assert.equal(finalBudget.data[0].calls,19,'Additional provider requests unexpectedly consumed');
- console.log('PASS: reclassified captured live-source fictional Blueprint, '+pdf.getPageCount()+' PDF pages, checksum, reviewer approval, administrator release, owner-only private download, mobile link.');
+ const finalBudget=await req('/rest/v1/dbd_live_research_qa_runs?case_key=eq.'+caseKey+'&select=status,calls',secret,null);assert.equal(finalBudget.data[0].calls,22,'Additional provider requests unexpectedly consumed');
+ console.log('PASS: captured live-source fictional Blueprint, '+pdf.getPageCount()+' PDF pages, checksum, reviewer approval, administrator release, owner-only private download, mobile link.');
 }finally{
  await Promise.all(contexts.map(c=>c.close()));await browser.close();
  const cleanup=await Promise.all(users.map(u=>req('/auth/v1/admin/users/'+u.id,secret,null,'DELETE')));
