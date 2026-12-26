@@ -137,7 +137,7 @@ try{
   const releasePath='/api/internal/ops/blueprints/'+id+'/release',approvePath='/api/internal/qa/'+id,downloadPath='/api/blueprints/'+id+'/download';
   assert.equal((await api(po,releasePath,'POST',{release:true,checksum:row.checksum})).status,409,'Release without QA allowed');
   assert.equal((await api(pr,approvePath,'POST',{approve:true,checksum:'a'.repeat(64),notes:'Wrong fixture checksum'})).status,409,'Mismatched checksum approved');
-  const approved=await api(pr,approvePath,'POST',{approve:true,checksum:row.checksum,notes:'Fictional test document reviewed; verify content and privacy.'});
+  const approved=await api(pr,approvePath,'POST',{approve:true,checksum:row.checksum,notes:'Fictional test document reviewed; verify content and privacy.',qualityChecks:{document:true,personalization:true,limitations:true,sources:true}});
   assert.equal(approved.status,200,'Reviewer approval failed: '+JSON.stringify(approved.body));
   assert.equal((await api(customer,downloadPath)).status,404,'Approval alone released PDF');
   assert.equal((await api(pr,releasePath,'POST',{release:true,checksum:row.checksum})).status,403,'Reviewer could perform admin release');
