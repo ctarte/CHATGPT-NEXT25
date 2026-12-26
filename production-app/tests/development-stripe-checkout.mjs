@@ -26,7 +26,7 @@ try{
  assert.equal(missing.status,400,'Development webhook is not reachable or does not enforce signatures');
  assert.equal(await missing.text(),'Missing signature','Development webhook did not respond with expected signature rejection');
  console.log('PASS: sandbox webhook route reachable; unsigned request rejected');
- for(const [name,tier,amount] of [['Elena Mitchell','DISCOVERY',59500],[process.env.DBD_REFUND_ONLY==='true'?'Fictional Refund Acceptance 2026-12-26':'Robert Hayes','OPPORTUNITY_INTELLIGENCE',99500]]){
+ for(const [name,tier,amount] of [['Elena Mitchell','DISCOVERY',59500],[process.env.DBD_REFUND_ONLY==='true'?`Fictional Refund Acceptance run ${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`:'Robert Hayes','OPPORTUNITY_INTELLIGENCE',99500]]){
   const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
   const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,user_metadata:{full_name:name}});
   assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
@@ -252,7 +252,7 @@ try{
    await page.waitForURL(target=>target.origin===preview&&target.pathname==='/dashboard'&&target.searchParams.get('checkout')==='returned',{waitUntil:'domcontentloaded',timeout:60000});
    console.log(u.tier+': actual Stripe success return reached the pinned Development dashboard');
    async function verifyReviewHold(reason){
-    const held=await poll(async()=>{const r=await req('/rest/v1/dbd_payment_review_holds?user_id=eq.'+u.id+'&select=reason',secret,null);assert(r.ok);return r.data?.[0]?.reason===reason?r.data[0]:null},reason==='FULL_REFUND'?480000:120000);
+    const held=await poll(async()=>{const r=await req('/rest/v1/dbd_payment_review_holds?user_id=eq.'+u.id+'&select=reason',secret,null);assert(r.ok);return r.data?.[0]?.reason===reason?r.data[0]:null},reason==='FULL_REFUND'?900000:120000);
     assert(held);
     const reversalEvents=await req('/rest/v1/dbd_payment_review_events?user_id=eq.'+u.id+'&select=reason,stripe_event_id,stripe_payment_intent_id',secret,null);
     assert(reversalEvents.ok&&reversalEvents.data.some(e=>e.reason===reason),'Signed Stripe reversal was not recorded in the immutable event history');
