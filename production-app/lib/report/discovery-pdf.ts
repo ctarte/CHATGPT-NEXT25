@@ -1,12 +1,12 @@
 import "server-only";
-import {PDFDocument,StandardFonts,rgb,type PDFFont,type PDFPage} from "pdf-lib";
+import {PDFDocument,PDFString,StandardFonts,rgb,type PDFFont,type PDFPage} from "pdf-lib";
 import {possibilityUniverse} from "@/lib/discovery/possibilities";
 import {keptFieldTitles} from "@/lib/discovery/fieldActions";
 import {researchDisplayText} from "@/lib/discovery/researchDisplayText";
 import {publisherIdentity} from "@/lib/discovery/researchEvidencePolicy";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 
-export const RENDERER_VERSION="dbd-discovery-pdf-v5";
+export const RENDERER_VERSION="dbd-discovery-pdf-v6";
 export type DeliveryTier="DISCOVERY"|"OPPORTUNITY_INTELLIGENCE";
 type Chapter={title:string;paragraphs:string[]};
 export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[]};
@@ -63,7 +63,7 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
  {title:"Your emerging profile and experience",paragraphs:knowledge.length?knowledge.map(t=>"In your own words: "+t):["No additional experience reflections were saved. The report does not infer expertise or credentials you have not identified."]},
  {title:"Possibilities worth exploring",paragraphs:field.flatMap(title=>{
   const p=possibilityUniverse.find(x=>x.title===title);
-  return p?[title,p.desc,"What you would do: "+p.activities,"Who might need this: "+p.audience,"Possible income model (not a forecast): "+p.incomeModel,"Entry considerations: "+p.entry,"What to watch: "+p.watch,"First experiment: "+p.experiment]:[title,"A direction you identified. The practical activities, market, requirements and economics still need investigation."];
+  return p?[title,p.desc,"What you would do: "+p.activities,"Who might need this: "+p.audience,"Possible income model (not a forecast): "+p.incomeModel,"Entry considerations: "+p.entry,"What to watch: "+p.watch,"Suggested starting experiment (optional): "+p.experiment]:[title,"A direction you identified. The practical activities, market, requirements and economics still need investigation."];
  })},
  {title:"The unexpected",paragraphs:field.filter(t=>possibilityUniverse.find(p=>p.title===t)?.lane==="SURPRISE ME").length?field.filter(t=>possibilityUniverse.find(p=>p.title===t)?.lane==="SURPRISE ME"):["No deliberately unexpected direction was retained. This is not a verdict on your potential."]},
  {title:"Questions still worth answering",paragraphs:[...unique(values(record.rejectionReasons).flatMap(texts)).map(t=>"What would resolve this concern, or confirm that it should remain a condition to avoid? "+t),"What evidence would show a direction has genuine demand, workable economics and a fit with your preferred conditions? Do not assume these are proven."]},
@@ -88,7 +88,7 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
  "Days 61–90 | Decide: expand a controlled experiment only if real responses and verified evidence warrant it; revise the direction if a concern can be tested; pause or return to Discovery if the evidence contradicts your priorities or essential requirements. No response or an unfinished test is not proof of demand.",
  "Your personal Think Tank. Discover what’s next for you."]});
  if(tier==="OPPORTUNITY_INTELLIGENCE")sections.push({title:"Research evidence and sources",paragraphs:[
-  "This appendix records the candidate evidence behind your decision brief. Search excerpts and date signals are not full-source verification. Source pages, dates and applicability must be checked during review. Context alone is not independent proof. No evidence guarantees demand, earnings, credentials or a successful outcome.",
+  "This appendix records the candidate evidence behind your decision brief. Search excerpts and date signals are not full-source verification. Source titles are clickable; publisher and title identify the source in print. Source pages, dates and applicability must be checked during review. Context alone is not independent proof. No evidence guarantees demand, earnings, credentials or a successful outcome.",
   ...research.flatMap(t=>[t,...(object(dossiers[t]).items as unknown[]).map(object).flatMap(researchLens)])]});
  return {report:{name:text(name)||"Your personal Discovery",tier,chapters:sections}};
 }
@@ -109,6 +109,7 @@ export async function renderDiscoveryPDF(report:ReportContent){
  header();
  function nextPage(){page=doc.addPage([W,H]);header()}
  function wrap(value:string,font:PDFFont,size:number){
+  value=researchDisplayText(value);
   const lines:string[]=[];let line="";
   // Width is measured before drawing; long tokens (including source URLs)
   // break at character boundaries, not beyond the page margin.
@@ -125,22 +126,51 @@ export async function renderDiscoveryPDF(report:ReportContent){
   }
   if(line)lines.push(line);return lines;
  }
- function block(value:string,font:PDFFont,size:number,leading:number,color=ink,gap=8){
-  for(const line of wrap(value,font,size)){if(y<70)nextPage();page.drawText(line,{x:M,y,font,size,color});y-=leading}y-=gap;
+ function ensureSpace(height:number){if(height<=640&&y-height<70)nextPage()}
+ function block(value:string,font:PDFFont,size:number,leading:number,color=ink,gap=8,url?:string){
+  const lines=wrap(value,font,size);ensureSpace(lines.length*leading+gap);
+  for(const line of lines){
+   if(y<70)nextPage();
+   page.drawText(line,{x:M,y,font,size,color});
+   if(url){
+    const width=font.widthOfTextAtSize(line,size);
+    const annot=doc.context.obj({Type:"Annot",Subtype:"Link",Rect:[M,y-3,M+width,y+size],Border:[0,0,0],A:{S:"URI",URI:PDFString.of(url)}});
+    page.node.addAnnot(doc.context.register(annot));
+   }
+   y-=leading;
+  }
+  y-=gap;
+ }
+ function sourceParagraph(paragraph:string){
+  const match=paragraph.match(/^(Source \([^)]+\): .+?) · (https?:\/\/\S+)( · (?:Search date signal|Publication date not established).*)$/);
+  if(!match)return false;
+  let url:URL;try{url=new URL(match[2]);if(!["http:","https:"].includes(url.protocol)||url.username||url.password)return false}catch{return false}
+  const meta=publisherIdentity(url.href)+match[3];
+  ensureSpace(wrap(match[1],bold,10.5).length*14+wrap(meta,sans,10).length*13+13);
+  block(match[1],bold,10.5,14,navy,2,url.href);
+  block(meta,sans,10,13,ink,8);
+  return true;
  }
  block("Your Personalized Blueprint",serif,32,37,navy,7);
  block(report.name,serif,22,26,navy,6);
  block(report.tier==="DISCOVERY"?"Discovery":"Discovery + Opportunity Intelligence",bold,12,16,gold,12);
  block("CONFIDENTIAL · For the customer’s personal review",sans,11,16,ink,18);
  for(const [i,chapter] of report.chapters.entries()){
-  if(y<135||chapter.title==="Research evidence and sources")nextPage();
+  if(y<155||chapter.title==="Research evidence and sources"||chapter.title==="Your next 90 days")nextPage();
   block(String(i+1).padStart(2,"0")+"  "+chapter.title,serif,19,23,navy,9);
   for(const paragraph of chapter.paragraphs){
    // Keep the existing navy/gold typography; use clear phase headings and
    // distinct evidence labels without changing approved report content.
    const phase=paragraph.match(/^(Days (?:1–30|31–60|61–90) \| (?:Learn|Verify|Decide)): (.*)$/);
-   if(phase){if(y<115)nextPage();block(phase[1],bold,12,17,navy,3);block(phase[2],sans,11.5,16,ink,12)}
-   else block(paragraph,sans,11.5,16,ink,7);
+   if(phase){
+    const body=phase[2].charAt(0).toUpperCase()+phase[2].slice(1);
+    ensureSpace(wrap(body,sans,12).length*18+55);
+    page.drawLine({start:{x:M,y:y+4},end:{x:W-M,y:y+4},thickness:.6,color:gold});
+    y-=12;block(phase[1],bold,14,20,navy,5);block(body,sans,12,18,ink,24)
+   }else if(chapter.title==="Research evidence and sources"&&sourceParagraph(paragraph)){}
+   else if(chapter.title==="Research evidence and sources"&&/^(?:(?:BUSINESS|CAREER) · )?[A-Z_]+ · (?:UNRESOLVED|SUPPORTED|MIXED|CONTRADICTED):/.test(paragraph)){
+    ensureSpace(wrap(paragraph,bold,11.5).length*16+55);block(paragraph,bold,11.5,16,navy,8)
+   }else block(paragraph,sans,11.5,16,ink,7);
   }
   y-=12;
  }
