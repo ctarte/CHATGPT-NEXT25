@@ -26,7 +26,7 @@ try{
  assert.equal(missing.status,400,'Development webhook is not reachable or does not enforce signatures');
  assert.equal(await missing.text(),'Missing signature','Development webhook did not respond with expected signature rejection');
  console.log('PASS: sandbox webhook route reachable; unsigned request rejected');
- for(const [name,tier,amount] of [['Elena Mitchell','DISCOVERY',59500],['Robert Hayes','OPPORTUNITY_INTELLIGENCE',99500]]){
+ for(const [name,tier,amount] of [['Elena Mitchell','DISCOVERY',59500],[process.env.DBD_REFUND_ONLY==='true'?'Fictional Refund Acceptance 2026-12-26':'Robert Hayes','OPPORTUNITY_INTELLIGENCE',99500]]){
   const email='dbd-'+randomUUID()+'@example.com',password=randomUUID()+'Aa1!';
   const created=await req('/auth/v1/admin/users',secret,null,'POST',{email,password,email_confirm:true,user_metadata:{full_name:name}});
   assert(created.ok&&created.data?.id,'Synthetic account creation failed: '+created.status);
@@ -36,7 +36,7 @@ try{
  const disputeUser=await req('/auth/v1/admin/users',secret,null,'POST',{email:disputeEmail,password:disputePassword,email_confirm:true,user_metadata:{full_name:'Fictional Dispute Review'}});
  assert(disputeUser.ok&&disputeUser.data?.id);
  const dispute={id:disputeUser.data.id,email:disputeEmail,password:disputePassword,name:'Fictional Dispute Review',tier:'OPPORTUNITY_INTELLIGENCE',amount:99500,dispute:true};
- const scenarios=process.env.DBD_DISPUTE_ONLY==='true'?[dispute]:[users[0],{...users[0],tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE',amount:40000},dispute,users[1]];users.push(dispute);
+ const scenarios=process.env.DBD_REFUND_ONLY==='true'?[users[1]]:process.env.DBD_DISPUTE_ONLY==='true'?[dispute]:[users[0],{...users[0],tier:'OPPORTUNITY_INTELLIGENCE_UPGRADE',amount:40000},dispute,users[1]];users.push(dispute);
  let previousSession=null;
  for(const u of scenarios){
   const upgrade=u.tier==='OPPORTUNITY_INTELLIGENCE_UPGRADE';
@@ -261,6 +261,7 @@ try{
     const status=await statusPage.evaluate(async()=>{const r=await fetch('/api/discovery/access',{cache:'no-store'});return r.json()});assert.equal(status.hasDiscovery,false);assert.equal(status.hasOpportunityIntelligence,false);
     const visible=await statusPage.evaluate(async()=>{const r=await fetch('/api/blueprint-delivery',{cache:'no-store'});return r.json()});assert.equal(visible.downloadAvailable,false);assert.equal(visible.status,'PAYMENT_REVIEW_REQUIRED');
     assert.equal((await ownEntitlements()).length,expectedPrior+1,'Review hold deleted the payment record');
+    const other=users.find(v=>v.id!==u.id);const unrelated=await req('/rest/v1/dbd_payment_review_holds?user_id=eq.'+other.id+'&select=reason',secret,null);assert(unrelated.ok&&unrelated.data.length===0,'Refund affected unrelated fictional account');
     console.log('PASS '+reason+': signed Stripe reversal webhook placed account on review hold; paid access, repurchase, and future PDF downloads denied; historical purchase preserved');
    }
    if(u.dispute){await verifyReviewHold('DISPUTE');await statusPage.close();continue;}
@@ -286,7 +287,7 @@ try{
    if(u.tier==='OPPORTUNITY_INTELLIGENCE'&&process.env.DBD_REFUND_ACCEPTANCE==='true'){
     // Optional real refund acceptance: a separately authorized sandbox operator
     // refunds this unique fictional transaction while the workflow verifies it.
-    console.log('REFUND_ACCEPTANCE_READY: Robert Hayes fictional sandbox transaction; await authorized sandbox refund.');
+    console.log('REFUND_ACCEPTANCE_READY: unique fictional sandbox transaction; await authorized sandbox refund.');
     await verifyReviewHold('FULL_REFUND');
    }
    await statusPage.close();

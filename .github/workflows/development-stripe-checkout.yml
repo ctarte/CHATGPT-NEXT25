@@ -20,9 +20,10 @@ jobs:
     env:
       DBD_DEVELOPMENT_SUPABASE_SECRET_KEY: ${{ secrets.DBD_DEVELOPMENT_SUPABASE_SECRET_KEY }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      DBD_PREVIEW_URL: https://chatgpt-next-25-3dztxzaaz-ct-next-25.vercel.app
+      DBD_PREVIEW_URL: https://chatgpt-next-25-efslfb8bw-ct-next-25.vercel.app
+      DBD_REFUND_ONLY: ${{ contains(github.event.head_commit.message, '[refund-acceptance]') }}
       DBD_REFUND_ACCEPTANCE: ${{ contains(github.event.head_commit.message, '[refund-acceptance]') }}
-      DBD_EXPECTED_APP_COMMIT: e3cae495b9d8adc286ad2b668db567e856b94a81
+      DBD_EXPECTED_APP_COMMIT: a82c469e3988e3961e208b621bb1d7a7e2dc4964
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
