@@ -6,7 +6,7 @@ import {researchDisplayText} from "@/lib/discovery/researchDisplayText";
 import {publisherIdentity} from "@/lib/discovery/researchEvidencePolicy";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 
-export const RENDERER_VERSION="dbd-discovery-pdf-v4";
+export const RENDERER_VERSION="dbd-discovery-pdf-v5";
 export type DeliveryTier="DISCOVERY"|"OPPORTUNITY_INTELLIGENCE";
 type Chapter={title:string;paragraphs:string[]};
 export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[]};
@@ -20,18 +20,19 @@ function selectedSources(value:unknown){
  const distinct=new Set<string>(),selected:Record<string,unknown>[]=[];
  const ranked=[...sources.filter(s=>s.supports==="SUPPORTS"||s.supports==="CHALLENGES"),...sources.filter(s=>s.supports==="CONTEXT"&&["PRIMARY","AUTHORITATIVE","INDUSTRY"].includes(text(s.authority))),...sources.filter(s=>s.supports==="CONTEXT")];
  for(const s of ranked){
-  let url:URL;try{url=new URL(text(s.url));if(!["https:","http:"].includes(url.protocol))continue}catch{continue}
+  let url:URL;try{url=new URL(text(s.url));if(!["https:","http:"].includes(url.protocol)||url.username||url.password)continue}catch{continue}
   const publisher=publisherIdentity(url.href);if(distinct.has(publisher))continue;
   distinct.add(publisher);selected.push({...s,url:url.href});if(selected.length===5)break;
  }
  return {selected,total:sources.length};
 }
+const dateOnly=(value:unknown)=>{const s=text(value);return /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(s)?s.slice(0,10):""};
 function researchLens(item:Record<string,unknown>){
  const {selected,total}=selectedSources(item.sources);
  return [(text(item.scope)&&text(item.scope)!=="SHARED"?text(item.scope)+" · ":"")+text(item.lens)+" · "+text(item.status)+": "+researchDisplayText(item.finding||item.question),
   text(item.uncertainty)?"Uncertainty: "+researchDisplayText(item.uncertainty):"",
   text(item.nextVerification)?"Verify next: "+researchDisplayText(item.nextVerification):"",
-  ...selected.map(s=>"Source ("+(s.supports==="CONTEXT"?"context only":s.supports==="CHALLENGES"?"candidate caution":"candidate signal")+"): "+researchDisplayText(s.label)+" · "+text(s.url)+(text(s.publishedAt)?" · Dated: "+researchDisplayText(s.publishedAt):" · Publication date not established")+(text(s.checkedAt)?" · Retrieved: "+researchDisplayText(s.checkedAt):"")),
+  ...selected.map(s=>"Source ("+(s.supports==="CONTEXT"?"context only":s.supports==="CHALLENGES"?"candidate caution":"candidate signal")+"): "+researchDisplayText(s.label)+" · "+text(s.url)+(dateOnly(s.publishedAt)?" · Search date signal (not verified): "+dateOnly(s.publishedAt):" · Publication date not established")+(dateOnly(s.checkedAt)?" · Retrieved: "+dateOnly(s.checkedAt):"")),
   total>selected.length?(total-selected.length)+" additional retrieved candidates are retained in the saved dossier. Retrieved links and context are not independent proof.":""
  ].filter(Boolean);
 }
@@ -49,6 +50,8 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
  if(tier==="OPPORTUNITY_INTELLIGENCE"&&!research.length)
   return {report:null,reason:"Investigate at least one direction through Opportunity Intelligence and save the decision brief before requesting the final PDF."};
  const firstExperiment=experiments[0];
+ const firstDossier=object(dossiers[text(firstExperiment.possibility)]);
+ const priorityCheck=(Array.isArray(firstDossier.items)?firstDossier.items:[]).map(object).find(i=>i.lens!=="TEST"&&i.status!=="SUPPORTED"&&text(i.nextVerification));
  const sections:Chapter[]=[
  {title:"Your Discovery summary",paragraphs:[
   "Your stated priorities: "+signals.join(" · ")+".",
@@ -74,15 +77,19 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
     ...texts(d.needsProof).map(x=>"Still needs proof: "+researchDisplayText(x)),
     ...texts(d.changeOurMind).map(x=>"What could change our mind: "+researchDisplayText(x)),
     "Next step: "+researchDisplayText(d.nextStep),
-    ...items.map(object).flatMap(researchLens),
-    "Search excerpts are candidate evidence. Source pages, dates and applicability must be checked during review. No evidence guarantees demand, earnings, credentials or a successful outcome."].filter(Boolean)
+    "Evidence at a glance: "+items.map(object).filter(i=>i.lens!=="TEST"&&i.status==="SUPPORTED").length+" of "+items.map(object).filter(i=>i.lens!=="TEST").length+" market and feasibility questions have corroborating candidate evidence. The remaining questions require verification or contain cautionary evidence.",
+    "Treat this assessment as direction-setting, not a definitive recommendation. Full research findings, source notes and verification steps appear in the appendix."].filter(Boolean)
   })});
  }
  sections.push({title:"Your next 90 days",paragraphs:[
- "Days 1–30: explore "+text(firstExperiment.possibility)+" and carry out your proposed test: "+text(firstExperiment.test)+". Keep the commitment small and record what you learn.",
- "Days 31–60: compare the response with your desired conditions. Speak with relevant people and investigate the market, costs and requirements before investing more.",
- "Days 61–90: review the evidence. Decide whether to expand a controlled experiment, adjust the direction or return to Discovery. Do not force a decision unsupported by evidence.",
+ "Days 1–30 | Learn: explore "+text(firstExperiment.possibility)+" and carry out your proposed test: "+text(firstExperiment.test)+(text(firstExperiment.time)?" (your planned time frame: "+text(firstExperiment.time)+")":"")+". Record actual responses and what you learned. Keep the commitment small.",
+ "Days 31–60 | Verify: compare the response with the conditions you want: "+signals.join(" · ") + ". Watch for the conditions you want to avoid: "+avoid.join(" · ")+". Speak with relevant people and check costs, requirements and real demand before committing more.",
+ ...(tier==="OPPORTUNITY_INTELLIGENCE"&&research.includes(text(firstExperiment.possibility))&&priorityCheck?["Priority research check: "+researchDisplayText(priorityCheck.nextVerification)]:[]),
+ "Days 61–90 | Decide: expand a controlled experiment only if real responses and verified evidence warrant it; revise the direction if a concern can be tested; pause or return to Discovery if the evidence contradicts your priorities or essential requirements. No response or an unfinished test is not proof of demand.",
  "Your personal Think Tank. Discover what’s next for you."]});
+ if(tier==="OPPORTUNITY_INTELLIGENCE")sections.push({title:"Research evidence and sources",paragraphs:[
+  "This appendix records the candidate evidence behind your decision brief. Search excerpts and date signals are not full-source verification. Source pages, dates and applicability must be checked during review. Context alone is not independent proof. No evidence guarantees demand, earnings, credentials or a successful outcome.",
+  ...research.flatMap(t=>[t,...(object(dossiers[t]).items as unknown[]).map(object).flatMap(researchLens)])]});
  return {report:{name:text(name)||"Your personal Discovery",tier,chapters:sections}};
 }
 
@@ -126,9 +133,15 @@ export async function renderDiscoveryPDF(report:ReportContent){
  block(report.tier==="DISCOVERY"?"Discovery":"Discovery + Opportunity Intelligence",bold,12,16,gold,12);
  block("CONFIDENTIAL · For the customer’s personal review",sans,11,16,ink,18);
  for(const [i,chapter] of report.chapters.entries()){
-  if(y<135)nextPage();
+  if(y<135||chapter.title==="Research evidence and sources")nextPage();
   block(String(i+1).padStart(2,"0")+"  "+chapter.title,serif,19,23,navy,9);
-  for(const paragraph of chapter.paragraphs)block(paragraph,sans,11.5,16,ink,7);
+  for(const paragraph of chapter.paragraphs){
+   // Keep the existing navy/gold typography; use clear phase headings and
+   // distinct evidence labels without changing approved report content.
+   const phase=paragraph.match(/^(Days (?:1–30|31–60|61–90) \| (?:Learn|Verify|Decide)): (.*)$/);
+   if(phase){if(y<115)nextPage();block(phase[1],bold,12,17,navy,3);block(phase[2],sans,11.5,16,ink,12)}
+   else block(paragraph,sans,11.5,16,ink,7);
+  }
   y-=12;
  }
  const pages=doc.getPages();
