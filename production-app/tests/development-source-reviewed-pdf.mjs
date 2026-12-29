@@ -157,6 +157,9 @@ try{
  extracted=execFileSync('pdftotext',['-','-'],{input:bytes,encoding:'utf8'});
  pdf=await PDFDocument.load(bytes);
  assert(extracted.includes('Source-checked findings')&&extracted.includes('$5.7 million')&&extracted.includes('$6 million')&&extracted.includes('$111')&&extracted.includes('What this means for you:')&&extracted.includes('Limit or counter-evidence:')&&extracted.includes('Your next verification step:'),'Reviewed commercial findings missing');
+ const findingPages=extracted.split('\f');
+ assert(findingPages.some(p=>p.includes('MTA staff proposed')&&p.includes('Reviewed source date: 2026-01-21'))&&findingPages.some(p=>p.includes('New York City awarded')&&p.includes('Reviewed source date: 2026-05-11'))&&findingPages.some(p=>p.includes('The platform guide describes')&&p.includes('Reviewed source date: 2026-08-03')),'A reviewed finding is split across pages');
+ assert(findingPages.some(p=>p.includes('Your next 90 days')&&p.includes('specific source-checked verification steps')&&p.includes('Days 61–90 | Decide')),'Reviewed action plan no longer fits one page');
  assert(extracted.includes('Reviewed source date: 2026-01-21')&&/Evidence at a glance:\s*0 of 8/.test(extracted),'Date verification or unresolved candidate assessment missing');
  const revisedLinks=pdf.getPages().flatMap(p=>(p.node.Annots()?.asArray()||[]).map(ref=>pdf.context.lookup(ref)).map(a=>a.lookup(PDFName.of('A')).lookup(PDFName.of('URI')).decodeText()));
  assert(observations.every(o=>revisedLinks.filter(u=>u===o.url).length>=2)&&revisedLinks.every(u=>expectedURLs.has(u)),'Checked-source links wrong');
