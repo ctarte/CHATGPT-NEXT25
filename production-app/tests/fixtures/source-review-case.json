@@ -1,0 +1,242 @@
+{
+  "provider": "DEVELOPMENT_FIXTURE",
+  "result": {
+    "dossier": {
+      "path": "BUSINESS",
+      "items": [
+        {
+          "lens": "MARKET",
+          "status": "UNRESOLVED",
+          "finding": "Current evidence does not establish an answer to this question.",
+          "sources": [
+            {
+              "url": "https://www.mta.info/document/197026",
+              "basis": "INFERRED",
+              "label": "MTA Headquarters Procurements",
+              "supports": "CONTEXT",
+              "authority": "ANECDOTAL",
+              "checkedAt": "2026-12-22T23:04:34.511Z",
+              "publisher": "mta.info",
+              "publishedAt": "2026-01-05T00:00:00"
+            }
+          ],
+          "question": "Is there current, observable demand for this work?",
+          "uncertainty": "Found 0 current independent candidate evidence streams; 2 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "An attractive idea still needs a real market.",
+          "nextVerification": "Identify a buyer segment and check actual purchases or recent engagements for market research consulting, rather than relying on broad industry growth."
+        },
+        {
+          "lens": "GEOGRAPHY",
+          "status": "UNRESOLVED",
+          "finding": "Current evidence does not establish an answer to this question.",
+          "sources": [],
+          "question": "Where does this opportunity actually exist?",
+          "uncertainty": "Found 0 current independent candidate evidence streams; 2 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "Demand may be local, concentrated, remote or broadly accessible.",
+          "nextVerification": "Check specific locations or remote-work policies and whether licensing, travel or local client access changes feasibility."
+        },
+        {
+          "lens": "CHANGE",
+          "status": "UNRESOLVED",
+          "finding": "Current evidence does not establish an answer to this question. A candidate worth checking is 32 Market Research Statistics for 2026: Market Size, Trends and Growth | MarketSplash.",
+          "sources": [],
+          "question": "What could make this opportunity stronger or weaker over the next several years?",
+          "uncertainty": "Found 3 current independent candidate evidence streams; 2 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "Technology, AI, regulation and demographic change can move value quickly.",
+          "nextVerification": "Verify documented changes to the work, distinguish current adoption from forecasts, and identify skills or services becoming more or less valuable."
+        },
+        {
+          "lens": "COUNTER_EVIDENCE",
+          "status": "UNRESOLVED",
+          "finding": "No sufficiently relevant current negative evidence has been established; this does not mean risks are absent.",
+          "sources": [],
+          "question": "What evidence would make us advise against pursuing this version?",
+          "uncertainty": "Found 0 current independent candidate evidence streams; 2 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "The goal is to test the hypothesis, not defend it.",
+          "nextVerification": "Check unsuccessful examples, client acquisition barriers, substitution or pricing pressure; decide what finding would stop this version."
+        },
+        {
+          "lens": "TEST",
+          "status": "UNRESOLVED",
+          "question": "What is the smallest credible real-world test?",
+          "whyItMatters": "A low-risk experiment can reveal more than another round of speculation.",
+          "sources": []
+        },
+        {
+          "lens": "ECONOMICS",
+          "scope": "BUSINESS",
+          "status": "UNRESOLVED",
+          "finding": "Current evidence does not establish independent practice fees, utilization, costs or profit. Employee wages and advertised rates do not establish actual business revenue.",
+          "sources": [
+            {
+              "url": "https://www.fiverr.com/resources/guides/costs/market-researcher",
+              "basis": "INFERRED",
+              "label": "Market Researcher Cost Guide 2026 | Fiverr",
+              "supports": "CONTEXT",
+              "authority": "MARKET_SIGNAL",
+              "checkedAt": "2026-12-22T23:04:44.476Z",
+              "publisher": "fiverr.com",
+              "publishedAt": "2026-08-03T00:00:00"
+            }
+          ],
+          "question": "What are buyer budgets, actual fees, billable time, costs and realistic business economics?",
+          "uncertainty": "Found 0 current independent candidate evidence streams; 2 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "Published employee salaries or advertised asking prices cannot establish business revenue or profit.",
+          "nextVerification": "Compare real buyer budgets, quoted project fees, billable capacity and operating costs; do not infer revenue or profit from employee wages."
+        },
+        {
+          "lens": "BUYER",
+          "scope": "BUSINESS",
+          "status": "UNRESOLVED",
+          "finding": "Current evidence does not establish an answer to this question. A candidate worth checking is January \u0015\u0013\u0015\u0019 MTA Board Action Items.",
+          "sources": [
+            {
+              "url": "https://www.mta.info/document/197026",
+              "basis": "INFERRED",
+              "label": "MTA Headquarters Procurements",
+              "supports": "CONTEXT",
+              "authority": "ANECDOTAL",
+              "checkedAt": "2026-12-22T23:04:47.899Z",
+              "publisher": "mta.info",
+              "publishedAt": "2026-01-05T00:00:00"
+            },
+            {
+              "url": "https://a856-cityrecord.nyc.gov/RequestDetail/20260505016",
+              "label": "NYC City Record — public health campaign research award",
+              "publisher": "nyc.gov",
+              "checkedAt": "2026-12-29",
+              "publishedAt": "2026-05-11",
+              "basis": "DIRECT",
+              "supports": "CONTEXT",
+              "authority": "PRIMARY"
+            }
+          ],
+          "question": "Who has the problem, budget and reason to buy this?",
+          "uncertainty": "Found 1 current independent candidate evidence stream; 3 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "A business opportunity becomes real only when a specific customer has a reason to pay.",
+          "nextVerification": "Identify specific decision-makers, their problem, current alternative and willingness to pay."
+        },
+        {
+          "lens": "COMPETITION",
+          "scope": "BUSINESS",
+          "status": "UNRESOLVED",
+          "finding": "Current evidence does not establish an answer to this question.",
+          "sources": [],
+          "question": "What alternatives are customers already paying for?",
+          "uncertainty": "Found 0 current independent candidate evidence streams; 3 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "Competition can validate demand while revealing how the offer must differ.",
+          "nextVerification": "Identify comparable providers, substitutes, actual offers and how buyers choose between them."
+        },
+        {
+          "lens": "ENTRY",
+          "scope": "BUSINESS",
+          "status": "UNRESOLVED",
+          "finding": "Current evidence does not establish an answer to this question. A candidate worth checking is Market Research RFP: Template, Sections & Tips That Work.",
+          "sources": [],
+          "question": "What capital, licensing, suppliers or operating capabilities are actually required?",
+          "uncertainty": "Found 2 current independent candidate evidence streams; 2 and at least one primary or authoritative source are needed. Undated, stale, or background-only results do not establish the finding.",
+          "whyItMatters": "Startup effort should be visible before the customer becomes attached to the idea.",
+          "nextVerification": "Verify which requirements are legally mandatory, which are employer or client preferences, and which your existing experience satisfies."
+        }
+      ],
+      "hypothesis": "This direction has earned investigation because it fits discovery evidence. It has not yet earned a recommendation.",
+      "opportunity": "Specialty Research & Insight Practice"
+    },
+    "readiness": {
+      "headline": "THE RESEARCH IS NOT STRONG ENOUGH YET. KEEP INVESTIGATING.",
+      "commitment": "EXPLORE",
+      "dimensions": [
+        {
+          "key": "PERSON_FIT",
+          "basis": "The opportunity earned investigation through Discovery reactions and fit signals.",
+          "label": "PERSONAL FIT",
+          "state": "PROMISING",
+          "unresolved": "Personal fit should continue to be tested through behavior, not assumed from assessment answers alone."
+        },
+        {
+          "key": "MARKET",
+          "basis": "Current demand signals in the Opportunity Dossier; scope and applicability require review.",
+          "label": "MARKET EVIDENCE",
+          "state": "UNRESOLVED"
+        },
+        {
+          "key": "ECONOMICS",
+          "basis": "Compensation, pricing, cost and margin evidence in the Opportunity Dossier.",
+          "label": "ECONOMIC REALITY",
+          "state": "UNRESOLVED"
+        },
+        {
+          "key": "ENTRY",
+          "basis": "Documented requirements are not proof that your own credentials, capital, capabilities or access meet them.",
+          "label": "ENTRY FEASIBILITY",
+          "state": "UNRESOLVED"
+        },
+        {
+          "key": "REAL_WORLD",
+          "basis": "No completed behavioral experiment has been interpreted yet.",
+          "label": "REAL-WORLD RESPONSE",
+          "state": "UNRESOLVED"
+        },
+        {
+          "key": "RISK",
+          "basis": "9 important evidence questions remain open.",
+          "label": "UNRESOLVED RISK",
+          "state": "UNRESOLVED"
+        },
+        {
+          "key": "REVERSIBILITY",
+          "basis": "The next step should remain small and reversible.",
+          "label": "REVERSIBILITY",
+          "state": "PROMISING"
+        }
+      ],
+      "unresolved": [
+        "Is there current, observable demand for this work?",
+        "Where does this opportunity actually exist?",
+        "What could make this opportunity stronger or weaker over the next several years?",
+        "What evidence would make us advise against pursuing this version?",
+        "What is the smallest credible real-world test?",
+        "What are buyer budgets, actual fees, billable time, costs and realistic business economics?",
+        "Who has the problem, budget and reason to buy this?",
+        "What alternatives are customers already paying for?",
+        "What capital, licensing, suppliers or operating capabilities are actually required?"
+      ],
+      "explanation": "Readiness is shown by dimension rather than compressed into a single match score. Different kinds of evidence deserve different weight.",
+      "opportunity": "Specialty Research & Insight Practice",
+      "hardConstraints": [],
+      "researchLanguage": "We found early candidate signals or background only. They do not establish a durable trend or feasibility.",
+      "researchConfidence": "EARLY_SIGNAL"
+    },
+    "decisionBrief": {
+      "title": "Specialty Research & Insight Practice",
+      "footer": "This is a decision aid, not a verdict. The purpose is to make the next step more informed, smaller and more reversible.",
+      "status": "THE RESEARCH IS NOT STRONG ENOUGH YET. KEEP INVESTIGATING.",
+      "thesis": "This direction has earned investigation because it fits discovery evidence. It has not yet earned a recommendation.",
+      "eyebrow": "YOUR OPPORTUNITY DECISION BRIEF",
+      "nextStep": "Keep Specialty Research & Insight Practice in exploration rather than making a major commitment. Check unsuccessful examples, client acquisition barriers, substitution or pricing pressure; decide what finding would stop this version. Your saved proposed test: Interview three potential fictional clients (14 days). Record actual responses; revise or stop if evidence contradicts the direction.",
+      "needsProof": [
+        "COUNTER EVIDENCE: Check unsuccessful examples, client acquisition barriers, substitution or pricing pressure; decide what finding would stop this version.",
+        "BUSINESS · BUYER: Identify specific decision-makers, their problem, current alternative and willingness to pay.",
+        "MARKET: Identify a buyer segment and check actual purchases or recent engagements for market research consulting, rather than relying on broad industry growth.",
+        "BUSINESS · ECONOMICS: Compare real buyer budgets, quoted project fees, billable capacity and operating costs; do not infer revenue or profit from employee wages.",
+        "RESEARCH STRENGTH: We found early candidate signals or background only. They do not establish a durable trend or feasibility.",
+        "MARKET EVIDENCE: Current demand signals in the Opportunity Dossier; scope and applicability require review.",
+        "ECONOMIC REALITY: Compensation, pricing, cost and margin evidence in the Opportunity Dossier.",
+        "ENTRY FEASIBILITY: Documented requirements are not proof that your own credentials, capital, capabilities or access meet them.",
+        "REAL-WORLD RESPONSE: No completed behavioral experiment has been interpreted yet.",
+        "UNRESOLVED RISK: 9 important evidence questions remain open."
+      ],
+      "encouraging": [
+        "PERSONAL FIT: The opportunity earned investigation through Discovery reactions and fit signals.",
+        "REVERSIBILITY: The next step should remain small and reversible."
+      ],
+      "changeOurMind": []
+    }
+  },
+  "result_checksum": "baec03ce73c42e815968c99a59d72228218a36dbaa48fc0a55d8600162749cc7",
+  "provenance": {
+    "originalBraveResultChecksum": "8d39d3664c17393cb565b0bc7a203d72d64bfc1b042e53395d44cee92edf6bdf",
+    "originalCase": "2026-12-22-dedicated-brave-key-retry",
+    "method": "Reduced captured candidate metadata; one separately inspected NYC City Record award added for source-review testing. No new Brave search. Not an exact replay."
+  }
+}

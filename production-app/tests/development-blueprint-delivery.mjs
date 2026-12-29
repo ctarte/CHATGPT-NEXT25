@@ -123,17 +123,42 @@ try{
  const unpaid=await makeUser('Fictional Unpaid',null,null);
  const pa=await signIn(a),pb=await signIn(b,true),pr=await signIn(reviewer),po=await signIn(administrator),pu=await signIn(unpaid);
  const denied=await api(pu,'/api/blueprint-delivery','POST',{requestReview:true});assert.equal(denied.status,403,'Unpaid customer requested final review');
- const ia=await prepare(a,pa,testMarkerA),ib=await prepare(b,pb,testMarkerB);
+ const ia=await prepare(a,pa,testMarkerA);let ib=await prepare(b,pb,testMarkerB);
  const token=await req('/auth/v1/token?grant_type=password',pub,null,'POST',{email:a.email,password:a.password});
  assert(token.ok);const direct=await req('/rest/v1/discovery_blueprint_deliveries?select=pdf_base64',pub,token.data.access_token);
  assert(!direct.ok,'Customer can read the private PDF store directly');
  const queue=await api(pr,'/api/internal/studio/queue');assert.equal(queue.status,200);
- for(const [id,customer,other,marker,otherMarker,tier] of [[ia,pa,pb,testMarkerA,testMarkerB,'DISCOVERY'],[ib,pb,pa,testMarkerB,testMarkerA,'OPPORTUNITY_INTELLIGENCE']]){
-  const row=queue.body.reports.find(x=>x.id===id);assert(row&&row.status==='PENDING_REVIEW');
+ for(let [id,customer,other,marker,otherMarker,tier] of [[ia,pa,pb,testMarkerA,testMarkerB,'DISCOVERY'],[ib,pb,pa,testMarkerB,testMarkerA,'OPPORTUNITY_INTELLIGENCE']]){
+  let row=queue.body.reports.find(x=>x.id===id);assert(row&&row.status==='PENDING_REVIEW');
   const review=await api(pr,'/api/internal/reports/'+id+'/render');
   const result=verifyPDF(review,marker,otherMarker,row.checksum);
   const parsed=await PDFDocument.load(result.bytes);assert(parsed.getPageCount()>0);
   if(tier==='OPPORTUNITY_INTELLIGENCE'){assert(result.extracted.includes('Fictional source fixture'),'Premium evidence source missing');assert(!result.extracted.includes('FAKE CUSTOMER RESEARCH MUST NOT ENTER PDF'),'Untrusted customer evidence entered the PDF');}
+  if(tier==='OPPORTUNITY_INTELLIGENCE'){
+   const originalId=id,originalChecksum=row.checksum,path='/api/internal/reports/'+id+'/source-review';
+   const qualityChecks={document:true,personalization:true,limitations:true,sources:true};
+   assert.equal((await api(pr,'/api/internal/qa/'+id,'POST',{approve:true,checksum:row.checksum,notes:'Fictional draft cannot bypass source review.',qualityChecks})).status,409);
+   assert.equal((await api(customer,path)).status,403);
+   const options=await api(pr,path);assert.equal(options.status,200);assert.equal(options.body.sources.length,1);
+   const finding={sourceIndex:0,sourceDate:'UNKNOWN',observation:'Synthetic fixture only, not a real market observation.',implication:'This fictional report tests customer-facing source review.',limitation:'No genuine market or earnings conclusion is supported.',nextAction:'Verify a real source and conduct independent customer interviews.',attested:true};
+   assert.equal((await api(pr,path,'POST',{checksum:row.checksum,findings:[{...finding,sourceIndex:99}]})).status,400);
+   assert.equal((await api(pr,path,'POST',{checksum:row.checksum,findings:[finding,finding]})).status,400);
+   assert.equal((await api(pr,path,'POST',{checksum:'a'.repeat(64),findings:[finding]})).status,409);
+   const reviewed=await Promise.all([1,2].map(()=>api(pr,path,'POST',{checksum:row.checksum,findings:[finding]})));
+   assert.deepEqual(reviewed.map(r=>r.status).sort(),[201,409],JSON.stringify(reviewed.map(r=>({status:r.status,body:r.body}))));
+   id=reviewed.find(r=>r.status===201).body.id;ib=id;
+   const reviewedQueue=await api(pr,'/api/internal/studio/queue');
+   row=reviewedQueue.body.reports.find(x=>x.id===id);assert(row&&row.supersedes_id===originalId&&row.checksum!==originalChecksum);
+   assert(!reviewedQueue.body.reports.some(x=>x.id===originalId));
+   const revised=verifyPDF(await api(pr,'/api/internal/reports/'+id+'/render'),marker,otherMarker,row.checksum);
+   assert(revised.extracted.includes('Source-checked findings')&&revised.extracted.includes('No genuine market or earnings conclusion is supported.'));
+   const stored=await req('/rest/v1/discovery_blueprint_deliveries?select=status,checksum&id=eq.'+originalId,secret,null);
+   assert(stored.ok&&stored.data[0].status==='SUPERSEDED'&&stored.data[0].checksum===originalChecksum);
+   assert.equal((await api(customer,'/api/blueprint-delivery','POST',{requestReview:true})).body.id,id);
+   assert.equal((await api(customer,'/api/blueprints/'+originalId+'/download')).status,404);
+   assert.equal((await api(customer,'/api/blueprint-delivery')).body.requestAvailable,false);
+   console.log('PASS: staff-only source review, stale and duplicate review rejected, immutable parent and one reviewed version, customer request idempotent.');
+  }
   const releasePath='/api/internal/ops/blueprints/'+id+'/release',approvePath='/api/internal/qa/'+id,downloadPath='/api/blueprints/'+id+'/download';
   assert.equal((await api(po,releasePath,'POST',{release:true,checksum:row.checksum})).status,409,'Release without QA allowed');
   assert.equal((await api(pr,approvePath,'POST',{approve:true,checksum:'a'.repeat(64),notes:'Wrong fixture checksum'})).status,409,'Mismatched checksum approved');
