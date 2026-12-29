@@ -6,10 +6,12 @@ import {researchDisplayText} from "@/lib/discovery/researchDisplayText";
 import {publisherIdentity} from "@/lib/discovery/researchEvidencePolicy";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 
-export const RENDERER_VERSION="dbd-discovery-pdf-v6";
+export const RENDERER_VERSION="dbd-discovery-pdf-v7";
+export const REVIEWED_RENDERER_VERSION="dbd-discovery-pdf-v7-reviewed";
 export type DeliveryTier="DISCOVERY"|"OPPORTUNITY_INTELLIGENCE";
 type Chapter={title:string;paragraphs:string[]};
-export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[]};
+export type ReviewSource={opportunity:string;lens:string;scope:string;label:string;url:string};
+export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[];reviewSources?:ReviewSource[]};
 const text=(value:unknown):string=>typeof value==="string"?value.replace(/[\u0000-\u001f\u007f]/g," ").trim():"";
 const texts=(value:unknown):string[]=>Array.isArray(value)?value.map(text).filter(Boolean):[];
 const values=(value:unknown):unknown[]=>value&&typeof value==="object"&&!Array.isArray(value)?Object.values(value):[];
@@ -90,7 +92,9 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
  if(tier==="OPPORTUNITY_INTELLIGENCE")sections.push({title:"Research evidence and sources",paragraphs:[
   "This appendix records the candidate evidence behind your decision brief. Search excerpts and date signals are not full-source verification. Source titles are clickable; publisher and title identify the source in print. Source pages, dates and applicability must be checked during review. Context alone is not independent proof. No evidence guarantees demand, earnings, credentials or a successful outcome.",
   ...research.flatMap(t=>[t,...(object(dossiers[t]).items as unknown[]).map(object).flatMap(researchLens)])]});
- return {report:{name:text(name)||"Your personal Discovery",tier,chapters:sections}};
+ const reviewSources:ReviewSource[]=tier==="OPPORTUNITY_INTELLIGENCE"?research.flatMap(t=>(object(dossiers[t]).items as unknown[]).map(object).flatMap(i=>selectedSources(i.sources).selected.map(s=>({opportunity:t,lens:text(i.lens),scope:text(i.scope),label:researchDisplayText(s.label),url:text(s.url)})))):[];
+ if(tier==="OPPORTUNITY_INTELLIGENCE"&&!reviewSources.length)return {report:null,reason:"No usable source links are available. Investigate a direction with source evidence before requesting review."};
+ return {report:{name:text(name)||"Your personal Discovery",tier,chapters:sections,...(tier==="OPPORTUNITY_INTELLIGENCE"?{reviewSources}:{})}};
 }
 
 export async function renderDiscoveryPDF(report:ReportContent){
@@ -142,7 +146,7 @@ export async function renderDiscoveryPDF(report:ReportContent){
   y-=gap;
  }
  function sourceParagraph(paragraph:string){
-  const match=paragraph.match(/^(Source \([^)]+\): .+?) · (https?:\/\/\S+)( · (?:Search date signal|Publication date not established).*)$/);
+  const match=paragraph.match(/^(Source \([^)]+\): .+?) · (https?:\/\/\S+)( · (?:Search date signal|Publication date not established|Reviewed source date|Document date not established).*)$/);
   if(!match)return false;
   let url:URL;try{url=new URL(match[2]);if(!["http:","https:"].includes(url.protocol)||url.username||url.password)return false}catch{return false}
   const meta=publisherIdentity(url.href)+match[3];
@@ -156,7 +160,7 @@ export async function renderDiscoveryPDF(report:ReportContent){
  block(report.tier==="DISCOVERY"?"Discovery":"Discovery + Opportunity Intelligence",bold,12,16,gold,12);
  block("CONFIDENTIAL · For the customer’s personal review",sans,11,16,ink,18);
  for(const [i,chapter] of report.chapters.entries()){
-  if(y<155||chapter.title==="Research evidence and sources"||chapter.title==="Your next 90 days")nextPage();
+  if(y<155||chapter.title==="Research evidence and sources"||chapter.title==="Your next 90 days"||chapter.title==="Source-checked findings and what they mean for you")nextPage();
   block(String(i+1).padStart(2,"0")+"  "+chapter.title,serif,19,23,navy,9);
   for(const paragraph of chapter.paragraphs){
    // Keep the existing navy/gold typography; use clear phase headings and
@@ -167,7 +171,7 @@ export async function renderDiscoveryPDF(report:ReportContent){
     ensureSpace(wrap(body,sans,12).length*18+55);
     page.drawLine({start:{x:M,y:y+4},end:{x:W-M,y:y+4},thickness:.6,color:gold});
     y-=12;block(phase[1],bold,14,20,navy,5);block(body,sans,12,18,ink,24)
-   }else if(chapter.title==="Research evidence and sources"&&sourceParagraph(paragraph)){}
+   }else if((chapter.title==="Research evidence and sources"||chapter.title==="Source-checked findings and what they mean for you")&&sourceParagraph(paragraph)){}
    else if(chapter.title==="Research evidence and sources"&&/^(?:(?:BUSINESS|CAREER) · )?[A-Z_]+ · (?:UNRESOLVED|SUPPORTED|MIXED|CONTRADICTED):/.test(paragraph)){
     ensureSpace(wrap(paragraph,bold,11.5).length*16+55);block(paragraph,bold,11.5,16,navy,8)
    }else block(paragraph,sans,11.5,16,ink,7);

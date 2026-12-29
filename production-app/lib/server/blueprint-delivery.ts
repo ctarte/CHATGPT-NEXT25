@@ -6,7 +6,7 @@ import {admin,noStore,sameOrigin} from "@/lib/server/development-admin";
 export {admin,noStore,sameOrigin};
 import {compileDiscoveryReport,RENDERER_VERSION,type DeliveryTier} from "@/lib/report/discovery-pdf";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
-import {verifiedResearchRecord} from "@/lib/server/opportunity-research";
+import {verifiedResearchRecord,evidenceDigest} from "@/lib/server/opportunity-research";
 
 export const table="discovery_blueprint_deliveries";
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,7 +48,7 @@ export async function candidate(userId:string,name:string,tier:DeliveryTier,paid
  const record=data.record as DiscoveryRecord;
  const verified=tier==="OPPORTUNITY_INTELLIGENCE"?await verifiedResearchRecord(record,userId,allowFixture):{...record,evidenceDossiers:{},readiness:{},decisionBriefs:{}};
  const result=compileDiscoveryReport(verified,name,tier);
- return {...result,sourceChecksum:result.report?digest(JSON.stringify({renderer:RENDERER_VERSION,report:result.report})):null};
+ return {...result,sourceChecksum:result.report?evidenceDigest({renderer:RENDERER_VERSION,report:result.report}):null};
 }
 export function pdfResponse(row:{pdf_base64:string;checksum:string},draft=false){
  const bytes=Buffer.from(row.pdf_base64,"base64");
