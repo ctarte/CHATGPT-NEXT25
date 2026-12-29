@@ -162,7 +162,15 @@ export async function renderDiscoveryPDF(report:ReportContent){
  for(const [i,chapter] of report.chapters.entries()){
   if(y<155||chapter.title==="Research evidence and sources"||chapter.title==="Your next 90 days"||chapter.title==="Source-checked findings and what they mean for you")nextPage();
   block(String(i+1).padStart(2,"0")+"  "+chapter.title,serif,19,23,navy,9);
-  for(const paragraph of chapter.paragraphs){
+  for(const [paragraphIndex,paragraph] of chapter.paragraphs.entries()){
+   if(chapter.title==="Source-checked findings and what they mean for you"&&paragraph.startsWith("Reviewed finding: ")){
+    // A typical reviewed finding should remain a coherent unit. Long findings
+    // can still paginate naturally rather than overflowing the page.
+    const group=chapter.paragraphs.slice(paragraphIndex,paragraphIndex+6);
+    const height=group.reduce((total,p,i)=>total+wrap(p,i===0?bold:sans,11.5).length*16+11,16);
+    ensureSpace(height);
+    block(paragraph.slice("Reviewed finding: ".length),bold,12,17,navy,9);continue;
+   }
    // Keep the existing navy/gold typography; use clear phase headings and
    // distinct evidence labels without changing approved report content.
    const phase=paragraph.match(/^(Days (?:1–30|31–60|61–90) \| (?:Learn|Verify|Decide)): (.*)$/);

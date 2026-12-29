@@ -23,7 +23,7 @@ export function withSourceReview(report:ReportContent,audit:ReviewAudit):ReportC
  const paragraphs=[
   "These observations were checked against the linked source pages on "+audit.reviewedAt.slice(0,10)+". They are specific signals, not a comprehensive market study or a guarantee of personal feasibility. Candidate assessments and unresolved questions remain in the appendix.",
   ...audit.findings.flatMap(({source,sourceDate,observation,implication,limitation,nextAction})=>[
-   source.opportunity+" · "+source.lens+(source.scope&&source.scope!=="SHARED"?" · "+source.scope:""),
+   "Reviewed finding: "+source.opportunity+" · "+source.lens+(source.scope&&source.scope!=="SHARED"?" · "+source.scope:""),
    "What the source shows: "+observation,
    "What this means for you: "+implication,
    "Limit or counter-evidence: "+limitation,
@@ -31,6 +31,6 @@ export function withSourceReview(report:ReportContent,audit:ReviewAudit):ReportC
    "Source (checked by reviewer): "+source.label+" · "+source.url+(sourceDate==="UNKNOWN"?" · Document date not established":" · Reviewed source date: "+sourceDate)
   ])
  ];
- const chapters=report.chapters.flatMap(ch=>ch.title==="Your next 90 days"?[{title:"Source-checked findings and what they mean for you",paragraphs},ch]:[ch]);
+ const chapters=report.chapters.flatMap(ch=>ch.title==="Your next 90 days"?[{title:"Source-checked findings and what they mean for you",paragraphs},{...ch,paragraphs:ch.paragraphs.map(p=>p.startsWith("Days 31–60")?p+" Use the specific source-checked verification steps in the preceding section to guide your interviews and pilot.":p)}]:[ch]);
  return {...report,chapters};
 }
