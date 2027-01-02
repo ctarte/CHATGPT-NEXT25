@@ -3,6 +3,7 @@ import {PDFDocument,PDFString,StandardFonts,rgb,type PDFFont,type PDFPage} from 
 import {possibilityUniverse} from "@/lib/discovery/possibilities";
 import {keptFieldTitles} from "@/lib/discovery/fieldActions";
 import {researchDisplayText} from "@/lib/discovery/researchDisplayText";
+import {renderEditorialPDF} from "./editorial-pdf";
 import {publisherIdentity} from "@/lib/discovery/researchEvidencePolicy";
 import type {DiscoveryRecord} from "@/lib/discovery/record";
 
@@ -11,7 +12,7 @@ export const REVIEWED_RENDERER_VERSION="dbd-discovery-pdf-v7-reviewed";
 export type DeliveryTier="DISCOVERY"|"OPPORTUNITY_INTELLIGENCE";
 type Chapter={title:string;paragraphs:string[]};
 export type ReviewSource={opportunity:string;lens:string;scope:string;label:string;url:string};
-export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[];reviewSources?:ReviewSource[]};
+export type ReportContent={name:string;tier:DeliveryTier;chapters:Chapter[];reviewSources?:ReviewSource[];layoutVersion?:"editorial-v1";opportunityTitles?:string[]};
 const text=(value:unknown):string=>typeof value==="string"?value.replace(/[\u0000-\u001f\u007f]/g," ").trim():"";
 const texts=(value:unknown):string[]=>Array.isArray(value)?value.map(text).filter(Boolean):[];
 const values=(value:unknown):unknown[]=>value&&typeof value==="object"&&!Array.isArray(value)?Object.values(value):[];
@@ -94,10 +95,13 @@ export function compileDiscoveryReport(record:DiscoveryRecord,name:string,tier:D
   ...research.flatMap(t=>[t,...(object(dossiers[t]).items as unknown[]).map(object).flatMap(researchLens)])]});
  const reviewSources:ReviewSource[]=tier==="OPPORTUNITY_INTELLIGENCE"?research.flatMap(t=>(object(dossiers[t]).items as unknown[]).map(object).flatMap(i=>selectedSources(i.sources).selected.map(s=>({opportunity:t,lens:text(i.lens),scope:text(i.scope),label:researchDisplayText(s.label),url:text(s.url)})))):[];
  if(tier==="OPPORTUNITY_INTELLIGENCE"&&!reviewSources.length)return {report:null,reason:"No usable source links are available. Investigate a direction with source evidence before requesting review."};
- return {report:{name:text(name)||"Your personal Discovery",tier,chapters:sections,...(tier==="OPPORTUNITY_INTELLIGENCE"?{reviewSources}:{})}};
+ return {report:{name:text(name)||"Your personal Discovery",tier,chapters:sections,layoutVersion:"editorial-v1",opportunityTitles:field,...(tier==="OPPORTUNITY_INTELLIGENCE"?{reviewSources}:{})}};
 }
 
 export async function renderDiscoveryPDF(report:ReportContent){
+ // The presentation revision is part of the frozen report checksum. Existing
+ // drafts keep their earlier layout and released bytes remain immutable.
+ if(report.layoutVersion==="editorial-v1")return renderEditorialPDF(report);
  const doc=await PDFDocument.create();
  doc.setTitle("Your Personalized Blueprint | Discovered by Design");
  doc.setAuthor("Discovered by Design");doc.setSubject("Private personalized Discovery report");
