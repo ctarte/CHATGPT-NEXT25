@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {verifyEditorialPresentation} from './pdf-presentation-assertions.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {writeFileSync,mkdirSync,readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -158,6 +159,11 @@ try{
  pdf=await PDFDocument.load(bytes);
  assert(extracted.includes('Source-checked findings')&&extracted.includes('$5.7 million')&&extracted.includes('$6 million')&&extracted.includes('$111')&&extracted.includes('What this means for you:')&&extracted.includes('Limit or counter-evidence:')&&extracted.includes('Your next verification step:'),'Reviewed commercial findings missing');
  const findingPages=extracted.split('\f');
+ const layoutPages=verifyEditorialPresentation(bytes,'Discovery + Opportunity Intelligence');
+ assert(layoutPages[0].includes('Inside your Blueprint'),'Personalized contents guide missing');
+ const actualPlan=layoutPages.findIndex(p=>p.includes('Your next 90 days'))+1;
+ const actualAppendix=layoutPages.findIndex(p=>p.includes('Research evidence and sources'))+1;
+ assert(actualPlan>0&&actualAppendix>actualPlan&&new RegExp('Your 90-day action plan\\s+'+actualPlan+'\\b').test(layoutPages[0])&&new RegExp('Evidence appendix\\s+'+actualAppendix+'\\b').test(layoutPages[0]),'Navigation page numbers are not accurate');
  assert(findingPages.some(p=>p.includes('MTA staff proposed')&&p.includes('Reviewed source date: 2026-01-21'))&&findingPages.some(p=>p.includes('New York City awarded')&&p.includes('Reviewed source date: 2026-05-11'))&&findingPages.some(p=>p.includes('The platform guide describes')&&p.includes('Reviewed source date: 2026-08-03')),'A reviewed finding is split across pages');
  assert(findingPages.some(p=>p.includes('Your next 90 days')&&p.includes('specific source-checked verification steps')&&p.includes('Days 61–90 | Decide')),'Reviewed action plan no longer fits one page');
  assert(extracted.includes('Reviewed source date: 2026-01-21')&&/Evidence at a glance:\s*0 of 8/.test(extracted),'Date verification or unresolved candidate assessment missing');

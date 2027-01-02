@@ -3,6 +3,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {chromium} from 'playwright';
 import {PDFDocument} from 'pdf-lib';
+import {verifyEditorialPresentation} from './pdf-presentation-assertions.mjs';
 
 const base='https://gkscvibcubqkzehvxmjn.supabase.co';
 const pub='sb_publishable_LSt44gaKTH8OT5kYWv_2dg_wHsNsmuN';
@@ -133,6 +134,7 @@ try{
   const review=await api(pr,'/api/internal/reports/'+id+'/render');
   const result=verifyPDF(review,marker,otherMarker,row.checksum);
   const parsed=await PDFDocument.load(result.bytes);assert(parsed.getPageCount()>0);
+  verifyEditorialPresentation(result.bytes,tier==='DISCOVERY'?'Discovery':'Discovery + Opportunity Intelligence');
   if(tier==='OPPORTUNITY_INTELLIGENCE'){assert(result.extracted.includes('Fictional source fixture'),'Premium evidence source missing');assert(!result.extracted.includes('FAKE CUSTOMER RESEARCH MUST NOT ENTER PDF'),'Untrusted customer evidence entered the PDF');}
   if(tier==='OPPORTUNITY_INTELLIGENCE'){
    const originalId=id,originalChecksum=row.checksum,path='/api/internal/reports/'+id+'/source-review';
@@ -151,6 +153,7 @@ try{
    row=reviewedQueue.body.reports.find(x=>x.id===id);assert(row&&row.supersedes_id===originalId&&row.checksum!==originalChecksum);
    assert(!reviewedQueue.body.reports.some(x=>x.id===originalId));
    const revised=verifyPDF(await api(pr,'/api/internal/reports/'+id+'/render'),marker,otherMarker,row.checksum);
+   verifyEditorialPresentation(revised.bytes,'Discovery + Opportunity Intelligence');
    assert(revised.extracted.includes('Source-checked findings')&&revised.extracted.includes('No genuine market or earnings conclusion is supported.'));
    const stored=await req('/rest/v1/discovery_blueprint_deliveries?select=status,checksum&id=eq.'+originalId,secret,null);
    assert(stored.ok&&stored.data[0].status==='SUPERSEDED'&&stored.data[0].checksum===originalChecksum);
