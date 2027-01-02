@@ -157,8 +157,16 @@ try{
  bytes=Buffer.from(reviewedPDF.body);assert.equal(createHash('sha256').update(bytes).digest('hex'),report.checksum);
  extracted=execFileSync('pdftotext',['-','-'],{input:bytes,encoding:'utf8'});
  pdf=await PDFDocument.load(bytes);
- assert(extracted.includes('Source-checked findings')&&extracted.includes('$5.7 million')&&extracted.includes('$6 million')&&extracted.includes('$111')&&extracted.includes('What this means for you:')&&extracted.includes('Limit or counter-evidence:')&&extracted.includes('Your next verification step:'),'Reviewed commercial findings missing');
- const findingPages=extracted.split('\f');
+ // Keep a diagnostic artifact of this fictional case, even if a presentation assertion fails.
+ writeFileSync('live-research-qa/fictional-blueprint.pdf',bytes);
+ const normalize=t=>t.replace(/\s+/g,' ').trim();
+ const normalized=normalize(extracted);
+ for(const t of ['Source-checked findings','$5.7 million','$6 million','$111','What this means for you:','Limit or counter-evidence:','Your next verification step:'])assert(normalized.includes(t),'Reviewed PDF missing '+t);
+ const findingPages=extracted.split('\f').map(normalize);
+ for(const o of observations){
+  const texts=[o.observation,o.implication,o.limitation,o.nextAction];
+  assert(findingPages.some(p=>texts.every(t=>p.includes(normalize(t)))&&p.includes('Reviewed source date: '+o.sourceDate)),'Finding text changed or separated from its checked date: '+o.url);
+ }
  const layoutPages=verifyEditorialPresentation(bytes,'Discovery + Opportunity Intelligence');
  assert(layoutPages[0].includes('Inside your Blueprint'),'Personalized contents guide missing');
  const actualPlan=layoutPages.findIndex(p=>p.includes('Your next 90 days'))+1;
@@ -172,7 +180,6 @@ try{
  assert.equal((await api(page,'/api/blueprint-delivery','POST',{requestReview:true})).body.id,id);
  assert.equal((await api(page,'/api/blueprints/'+originalId+'/download')).status,404);
  console.log('PASS: actual reviewer UI; three source-checked observations with customer-specific implications, caution and next action; clickable exact dates and links; original draft superseded.');
- writeFileSync('live-research-qa/fictional-blueprint.pdf',bytes);
  const approval='/api/internal/qa/'+id,release='/api/internal/ops/blueprints/'+id+'/release',download='/api/blueprints/'+id+'/download';
  assert.equal((await api(page,download)).status,404);
  assert.equal((await api(pa,release,'POST',{release:true,checksum:report.checksum})).status,409);
