@@ -16,7 +16,8 @@ export async function renderEditorialPDF(report:ReportContent){
  const cream=rgb(.976,.958,.916),ice=rgb(.937,.961,.973),line=rgb(.82,.85,.86),paleGold=rgb(.86,.74,.50);
  const W=612,H=792,M=48,WIDTH=W-2*M,TOP=720,BOTTOM=64,MAX=TOP-BOTTOM;
  const tier=report.tier==="DISCOVERY"?"Discovery":"Discovery + Opportunity Intelligence";
- let page:PDFPage,y=TOP,running="";
+ let page!:PDFPage; // initialized by newPage() before any drawing
+ let y=TOP,running="";
  const chapterPages=new Map<string,number>();
  let contentsSlot:{page:PDFPage;top:number}|undefined;
 
